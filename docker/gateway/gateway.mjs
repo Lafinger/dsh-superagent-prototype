@@ -303,6 +303,190 @@ function teamYaml(spec) {
   return lines.join('\n')
 }
 
+// ---------- 仓库规范与越界检查 ----------
+
+/** 写一个文本文件到仓库；已存在时带上 sha 更新。 */
+async function putContent(repository, path, text, message, token) {
+  let sha
+  try {
+    const existing = await githubApi(`/repos/${repository}/contents/${path}`, 'GET', undefined, token)
+    sha = existing.sha
+  } catch { /* 不存在就新建 */ }
+  return githubApi(`/repos/${repository}/contents/${path}`, 'PUT', {
+    message, content: Buffer.from(text, 'utf8').toString('base64'), ...(sha ? { sha } : {}),
+  }, token)
+}
+
+/** 岗位的默认可写目录：优先用 team.yml 里的 deliverable_dir，否则按岗位 key 推断。 */
+function pathsOf(role) {
+  const dir = role.deliverableDir || (String(role.key).includes('design') ? 'design' : 'app')
+  return [`${dir}/**`, 'docs/**']
+}
+
+/** settings/scopes.yml：roles 是岗位可写范围，users 把 GitHub 账号映射到岗位。 */
+function scopesText(spec, bypass = []) {
+  const lines = [
+    '# 由 dsh 网关生成：每个岗位只能改自己的目录（目录说明见 README.md）。',
+    '# 逗号分隔的 glob：** 跨目录，* 单层。判定顺序 deny > readonly > roles。',
+    '',
+    'roles:',
+  ]
+  for (const role of spec.roles) lines.push(`  ${role.key}: ${pathsOf(role).join(', ')}`)
+  lines.push('  approver:')
+  lines.push('', 'users:')
+  for (const role of spec.roles) if (role.github) lines.push(`  ${role.github}: ${role.key}`)
+  if (spec.approver.github) lines.push(`  ${spec.approver.github}: approver`)
+  if (bypass.length) lines.push('', 'bypass: ' + bypass.join(', '))
+  lines.push('', 'readonly: materials/**, analysis/**, settings/**, README.md', 'deny: .github/**')
+  return lines.join('\n') + '\n'
+}
+
+/** README.md：目录约定与交付流程，让需求方与新成员在仓库里就能看懂。 */
+function readmeText(name) {
+  return [
+    `# ${name}`,
+    '',
+    '## 交付流程',
+    '',
+    '需求（飞书）→ 计划 issue → 任务 issue → 结果 PR → 评审 → 合并收尾 → 工时表。',
+    '每个计划下有若干任务，每个任务由对应岗位的结果 PR 交付。',
+    '',
+    '## 目录约定',
+    '',
+    '| 目录 | 内容 | 可写岗位 |',
+    '|---|---|---|',
+    '| `materials/` | 客户资料（只读） | 协调者 |',
+    '| `analysis/` | 分析（只读） | 协调者 |',
+    '| `design/product/` | 产品说明 | 设计岗 |',
+    '| `design/ui/` | 视觉稿与视觉资产 | 设计岗 |',
+    '| `app/web/` | 前端代码 | 实施岗 |',
+    '| `docs/` | 项目文档 | 所有岗位 |',
+    '| `settings/` | 团队与范围配置 | 协调者 |',
+    '',
+    '## 越界改动',
+    '',
+    'PR 修改了自己岗位范围之外的文件时，`scope` 检查会失败，PR 无法合并；',
+    '协调者也会在飞书话题里提醒越界文件。范围定义见 `settings/scopes.yml`。',
+    '',
+  ].join('\n')
+}
+
+/** 检查脚本：CI 与插件共用同一份 scopes.yml，保证结论一致。 */
+const SCOPE_SCRIPT = String.raw`import { readFileSync } from 'node:fs'
+import { execSync } from 'node:child_process'
+
+const rules = { roles: {}, users: {}, readonly: [], deny: [] }
+let section = ''
+for (const raw of readFileSync('settings/scopes.yml', 'utf8').split('\n')) {
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.startsWith('#')) continue
+  if (!raw.startsWith(' ')) {
+    const index = trimmed.indexOf(':')
+    section = trimmed.slice(0, index)
+    const value = trimmed.slice(index + 1).trim()
+    if (value) rules[section] = value.split(',').map(item => item.trim()).filter(Boolean)
+    continue
+  }
+  const index = trimmed.indexOf(':')
+  const key = trimmed.slice(0, index).trim()
+  const value = trimmed.slice(index + 1).trim()
+  if (section === 'roles') rules.roles[key] = value.split(',').map(item => item.trim()).filter(Boolean)
+  else if (section === 'users') rules.users[key] = value
+}
+
+const pattern = glob => {
+  let out = '^'
+  for (let i = 0; i < glob.length; i++) {
+    const ch = glob[i]
+    if (ch === '*' && glob[i + 1] === '*') { out += '.*'; i++ }
+    else if (ch === '*') out += '[^/]*'
+    else if ('\\^$+?.()|{}[]'.includes(ch)) out += '\\' + ch
+    else out += ch
+  }
+  return new RegExp(out + '$')
+}
+const matches = (file, globs) => (globs || []).some(glob => pattern(glob).test(file))
+
+const base = process.env.BASE || 'main'
+const author = process.env.AUTHOR || ''
+const files = execSync('git diff --name-only origin/' + base + '...HEAD', { encoding: 'utf8' })
+  .split('\n').map(line => line.trim()).filter(Boolean)
+const role = rules.users[author]
+if ((rules.bypass || []).includes(author)) {
+  console.log('scope skipped：' + author + ' 在 bypass 名单内')
+  process.exit(0)
+}
+const allowed = rules.roles[role] || []
+const violations = files.filter(file => {
+  if (matches(file, rules.deny)) return true
+  if (matches(file, rules.readonly)) return true
+  if (!role) return true
+  return !matches(file, allowed)
+})
+if (violations.length) {
+  console.error('越界改动（岗位 ' + (role || '未知账号 ' + author) + '）：')
+  for (const file of violations) console.error('  - ' + file)
+  process.exit(1)
+}
+console.log('scope ok：' + files.length + ' 个文件，岗位 ' + (role || '未知'))
+`
+
+/** .github/workflows/scope.yml：PR 时运行检查脚本，作为必需检查阻断合并。 */
+function scopeWorkflow() {
+  return [
+    'name: scope',
+    '',
+    'on:',
+    '  pull_request:',
+    '',
+    'permissions:',
+    '  contents: read',
+    '',
+    'jobs:',
+    '  scope:',
+    '    runs-on: ubuntu-latest',
+    '    steps:',
+    '      - uses: actions/checkout@v4',
+    '        with:',
+    '          fetch-depth: 0',
+    '      - name: Check changed files against settings/scopes.yml',
+    '        env:',
+    '          AUTHOR: ${{ github.event.pull_request.user.login }}',
+    '          BASE: ${{ github.base_ref }}',
+    '        run: |',
+    '          git fetch origin "$BASE" --depth=1',
+    '          node .github/scripts/scope-check.mjs',
+    '',
+  ].join('\n')
+}
+
+/** 建仓后写入 README、scopes.yml、检查脚本与 workflow；成功后尽力开启分支保护。 */
+async function writeRepoConventions(repository, spec, token, bypass = []) {
+  const warnings = []
+  const files = [
+    ['README.md', readmeText(spec.name ?? 'project'), 'docs: describe the delivery flow and directory layout'],
+    ['settings/scopes.yml', scopesText(spec, bypass), 'chore: declare each role\u2019s writable paths'],
+    ['.github/scripts/scope-check.mjs', SCOPE_SCRIPT, 'chore: add the scope check script'],
+    ['.github/workflows/scope.yml', scopeWorkflow(), 'chore: run the scope check on pull requests'],
+  ]
+  for (const [path, text, message] of files) {
+    try { await putContent(repository, path, text, message, token) }
+    catch (error) { warnings.push(`${path} 写入失败：${String(error.message ?? error)}`) }
+  }
+  try {
+    await githubApi(`/repos/${repository}/branches/main/protection`, 'PUT', {
+      required_status_checks: { strict: true, contexts: ['scope'] },
+      enforce_admins: false,
+      required_pull_request_reviews: { required_approving_review_count: 0, dismiss_stale_reviews: false },
+      restrictions: null,
+    }, token)
+  } catch (error) {
+    // 私有仓库的分支保护可能需要付费计划；失败不阻断建项目，只提示。
+    warnings.push(`分支保护未开启：${String(error.message ?? error)}`)
+  }
+  return warnings
+}
+
 async function writeTeamFile(repository, spec, token) {
   // 文件已存在时必须带 sha，否则 GitHub 返回 422。
   let sha
@@ -443,6 +627,10 @@ async function createProject(input) {
   const repo = input.createRepo === false ? { full: repository, created: false } : await ensureRepository(repository, {}, token)
   const teamSpec = teamSpecFrom(input, collaborators) ?? defaultTeamSpec(collaborators)
   if (repo.created) await writeTeamFile(repo.full, teamSpec, token)
+  // 仓库规范（README、范围表、检查脚本与 workflow）与分支保护，失败只提示不阻断建项目。
+  const conventions = repo.created
+    ? await writeRepoConventions(repo.full, { ...teamSpec, name: String(input.displayName ?? id) }, token, [String(input.ghUser ?? defaults.GH_USER ?? '')].filter(Boolean))
+    : []
   const env = {
     ...defaults,
     // 构建参数：没有它们，项目目录里的 docker compose 无法重建
@@ -521,7 +709,7 @@ async function createProject(input) {
 
   const team = await checkTeamFile(repository, defaults.GH_TOKEN)
   const collaboratorsResult = await ensureCollaborators(repository, collaborators, token, String(input.collaboratorPermission ?? 'push'))
-  return { id, port, image, state: state?.Health?.Status ?? (state?.Running ? 'running' : 'unknown'), repo, settings, team: { ...team, roles: teamSpec.roles.length }, collaborators: collaboratorsResult }
+  return { id, port, image, state: state?.Health?.Status ?? (state?.Running ? 'running' : 'unknown'), repo, settings, team: { ...team, roles: teamSpec.roles.length }, collaborators: collaboratorsResult, ...(conventions.length ? { warnings: conventions } : {}) }
 }
 
 async function deleteProject(id) {
@@ -863,6 +1051,7 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.error(`[timesheet-gateway] listening 0.0.0.0:${PORT}, projects=${projects().map(p => p.id).join(',') || '(none)'}`)
 })
+
 
 
 
