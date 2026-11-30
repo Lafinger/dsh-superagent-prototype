@@ -30,6 +30,7 @@ import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
 import { Effects } from './effects.ts'
 import { noteSheetError, plansOfEvent, RECONCILE_MS, refreshPlans, sheetScheduler } from './sheet-sync.ts'
+import { bypassed, prFiles, readScopes, scopeViolations } from './scope-guard.ts'
 import { Prompts } from './prompts.ts'
 import { registerHttp, type HttpHost } from './http.ts'
 import type { LinkTarget } from './views/records.ts'
@@ -230,16 +231,43 @@ export class Runtime extends Service implements SourceHost {
     if (!link) return result
     const ticket = this.store.tickets.get(link.ticketId)
     if (!ticket || ticket.ended) return result
+    let attached = false
     try {
       const meta = trigger.meta as { kind?: string; number?: number }
       const note = meta.kind === 'push'
         ? `PR #${meta.number ?? '?'} 推送了新提交（返工版本）：请在本线程回帖说明已收到，并 @ 需要重看或继续的人。`
         : `Pull request for plan #${plan}: the role's submitted result`
       this.engine.attach(link.ticketId, trigger.id, note)
-      return 'stored'
-    } catch {
-      return result
+      attached = true
+    } catch { /* the assessment result stands */ }
+    if (!attached) return result
+    // A scope violation is a fact rather than a judgement, so the host reports it itself.
+    if ((trigger.meta as { kind?: string }).kind === 'push') {
+      void this.checkScope(ticket, trigger).catch(error => console.error('[scope-guard] failed: ' + String(error)))
     }
+    return 'stored'
+  }
+
+  /** Reports a pull request that changes files outside its role's scope; never blocks the attach. */
+  private async checkScope(ticket: Ticket, trigger: Trigger): Promise<void> {
+    if (!this.setup.configured()) return
+    const meta = trigger.meta as { number?: number; sha?: string; prAuthor?: string }
+    const channel = ticket.channels.find(item => item.source === 'feishu')
+    if (!channel || !meta.number || !meta.sha || !meta.prAuthor) return
+    const repository = this.setup.deployment.repository
+    const commands = this.commands.withSignal(this.lifetime)
+    const scopes = await readScopes(commands, this.store, repository)
+    if (!scopes || bypassed(scopes, meta.prAuthor)) return
+    const files = await prFiles(commands, repository, meta.number)
+    const bad = scopeViolations(scopes, meta.prAuthor, files)
+    if (!bad.length) return
+    const role = scopes.users[meta.prAuthor] ?? '未登记账号'
+    this.outbox.send({
+      id: key('scope-alert', ticket.id, String(meta.number), meta.sha),
+      kind: 'notice', channel, ticketId: ticket.id,
+      text: [`PR #${meta.number} 越界改动（${role} ${meta.prAuthor}）：`, ...bad.map(file => `- ${file}`),
+        '不在该岗位的允许范围内，scope 检查会阻断合并。'].join('\n'),
+    })
   }
   idle(): Promise<void> { return this.passes.idle() }
   pump(): Promise<void> { return this.passes.pump() }
@@ -322,6 +350,7 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
 
 
 

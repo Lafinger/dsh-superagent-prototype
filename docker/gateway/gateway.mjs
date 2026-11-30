@@ -319,7 +319,7 @@ async function putContent(repository, path, text, message, token) {
 
 /** 岗位的默认可写目录：优先用 team.yml 里的 deliverable_dir，否则按岗位 key 推断。 */
 function pathsOf(role) {
-  const dir = role.deliverableDir || (String(role.key).includes('design') ? 'design' : 'app')
+  const dir = String(role.deliverableDir || (String(role.key).includes('design') ? 'design' : 'app')).replace(/\/+$/, '')
   return [`${dir}/**`, 'docs/**']
 }
 
@@ -334,8 +334,13 @@ function scopesText(spec, bypass = []) {
   for (const role of spec.roles) lines.push(`  ${role.key}: ${pathsOf(role).join(', ')}`)
   lines.push('  approver:')
   lines.push('', 'users:')
-  for (const role of spec.roles) if (role.github) lines.push(`  ${role.github}: ${role.key}`)
-  if (spec.approver.github) lines.push(`  ${spec.approver.github}: approver`)
+  const mapped = new Set()
+  for (const role of spec.roles) {
+    if (!role.github || mapped.has(role.github)) continue
+    mapped.add(role.github)
+    lines.push(`  ${role.github}: ${role.key}`)
+  }
+  if (spec.approver.github && !mapped.has(spec.approver.github)) lines.push(`  ${spec.approver.github}: approver`)
   if (bypass.length) lines.push('', 'bypass: ' + bypass.join(', '))
   lines.push('', 'readonly: materials/**, analysis/**, settings/**, README.md', 'deny: .github/**')
   return lines.join('\n') + '\n'
@@ -1051,6 +1056,7 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.error(`[timesheet-gateway] listening 0.0.0.0:${PORT}, projects=${projects().map(p => p.id).join(',') || '(none)'}`)
 })
+
 
 
 

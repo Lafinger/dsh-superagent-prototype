@@ -7,6 +7,7 @@ import type { SettingsVersion } from './app/store.ts'
 import type { SettingsSave } from './policy.ts'
 import type { Retry } from './sources/github.ts'
 import type { PlanTimesheet } from './sources/timesheet.ts'
+import type { Scopes } from './app/scope-guard.ts'
 
 /** Key of a KV record whose value has type `V`; a plain string represents an untyped key. */
 export type Key<V> = string & { readonly __value?: V }
@@ -57,6 +58,7 @@ export const KV = {
    * Timesheet snapshots: one materialized plan per key, the plan index, and the last sync status.
    * Reads serve these; domain events and the reconciliation pass refresh them.
    */
+  scope: { rules: family<Scopes, [sha: string]>('scope-rules:') },
   timesheet: { plan: family<PlanTimesheet, [plan: number]>('timesheet-plan:'),
     index: record<{ at: string; plans: number[] }>('timesheet-index'),
     status: record<{ at: string; error?: string }>('timesheet-sync') },
@@ -68,6 +70,7 @@ export const KV = {
     topics: family<Record<string, string>, [chat: string]>('feishu-history-threads:'),
     seen: family<string[], [thread: string]>('thread-seen:'), initialized: family<boolean, [thread: string]>('thread-initialized:') },
 }
+
 
 
 
