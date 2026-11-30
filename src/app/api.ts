@@ -21,6 +21,12 @@ export interface TimesheetView {
   project: { id: string; name: string }
   /** One element per plan; a request that names a plan has exactly one. */
   plans: PlanTimesheet[]
+  /** Whether the response came from the materialized snapshot instead of a fresh read. */
+  cached?: boolean
+  /** When the served snapshots were computed. */
+  cached_at?: string
+  /** The last refresh failed, so these numbers may be older than the repository. */
+  stale?: boolean
 }
 /** Result of commenting a plan's lead-time table on its plan issue. */
 export interface TimesheetPostView { posted: boolean; plan: number; rows: number }
@@ -28,7 +34,7 @@ export interface TimesheetPostView { posted: boolean; plan: number; rows: number
 type Delivery = 'injected' | 'pending'
 
 export interface Api {
-  'GET timesheet': { query?: { plan?: string }; response: TimesheetView }
+  'GET timesheet': { query?: { plan?: string; fresh?: string }; response: TimesheetView }
   'POST timesheet/post': { query?: { plan?: string }; response: TimesheetPostView }
   'GET state': { response: StateView }
   'GET overview': { response: OverviewView }
@@ -62,6 +68,7 @@ type Params<P> = P extends `${string}:${infer Name}/${infer Rest}` ? Record<Name
 export type RouteParams<K extends keyof Api> = Params<Path<K>>
 export type ApiRequest<K extends keyof Api> = RouteParams<K> & Omit<Api[K], 'response'>
 export type ApiResponse<K extends keyof Api> = Api[K]['response']
+
 
 
 

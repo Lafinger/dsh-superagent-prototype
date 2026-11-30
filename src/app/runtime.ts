@@ -29,6 +29,7 @@ import { Store } from './store.ts'
 import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
 import { Effects } from './effects.ts'
+import { noteSheetError, plansOfEvent, RECONCILE_MS, refreshPlans, sheetScheduler } from './sheet-sync.ts'
 import { Prompts } from './prompts.ts'
 import { registerHttp, type HttpHost } from './http.ts'
 import type { LinkTarget } from './views/records.ts'
@@ -137,6 +138,13 @@ export class Runtime extends Service implements SourceHost {
       const outbox = this.outbox = new Outbox({ store, effects, sources, commands, paused: () => this.paused() })
       const { assessor, executor } = this
       const policy = () => settingsPolicy(store.settings(), sources)
+      // Timesheet snapshots use the same source the HTTP route builds, so cached numbers equal computed ones.
+      const sheetSource = () => setup.configured() ? {
+        cli: setup.deployment.github.cli, repository: setup.deployment.repository, tickets: store.tickets.list(),
+        triggerOf: (triggerId: string) => store.triggers.get(triggerId),
+        planLinkOf: (plan: number) => store.get(KV.planLink(plan)),
+      } : undefined
+      const refreshSheet = sheetScheduler(store, sheetSource)
       const engine = this.engine = new Engine({ repo: store, scope: sources, policy, assessor, executor,
         outbox, prepareTicket: (ticket, outcome) => executor.prepare(ticket, outcome), emit: event => {
           // Notify the main Session only about domain events it did not initiate itself.
@@ -157,6 +165,8 @@ export class Runtime extends Service implements SourceHost {
             // A completed plan gets its four-timestamp lead time on the plan issue; reporting only, never changes the outcome.
             if (ended.ended?.outcome === 'completed') publishTimesheet(store, setup.deployment, ended)
           }
+          // Materialize the timesheets this event touches, off the transaction that emitted it.
+          refreshSheet(plansOfEvent(store, event))
         } })
       // Update the `evals` health entry on every pass if an evaluation failed as unavailable within the last hour.
       const evals = board.claim('evals', { state: 'ready', detail: 'No unavailable Eval in the last hour' })
@@ -171,6 +181,20 @@ export class Runtime extends Service implements SourceHost {
         requestPass: () => { passes.request() }, sendReplies: () => outbox.sent(),
         quietly: run => { this.quiet++; try { return run() } finally { this.quiet-- } } }
       this.ready = this.initialize()
+      // Warm the snapshots shortly after start, then re-read the repository on a slow cycle to correct missed events.
+      const warmSheets = setTimeout(() => {
+        const source = sheetSource()
+        if (!source) return
+        try { refreshPlans(store, source) } catch (error) { noteSheetError(store, error) }
+      }, 15_000)
+      warmSheets.unref?.()
+      const reconcileSheets = setInterval(() => {
+        const source = sheetSource()
+        if (!source) return
+        try { refreshPlans(store, source) } catch (error) { noteSheetError(store, error) }
+      }, RECONCILE_MS)
+      reconcileSheets.unref?.()
+      this.disposers.push(() => { clearTimeout(warmSheets); clearInterval(reconcileSheets) })
     } catch (error) {
       // Release the database and state lock if initialization fails so an in-process restart can reacquire them.
       try { opened?.close() } finally { release() }
@@ -298,6 +322,7 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
 
 
 

@@ -6,6 +6,7 @@ import type { PromptVersion } from './app/prompts.ts'
 import type { SettingsVersion } from './app/store.ts'
 import type { SettingsSave } from './policy.ts'
 import type { Retry } from './sources/github.ts'
+import type { PlanTimesheet } from './sources/timesheet.ts'
 
 /** Key of a KV record whose value has type `V`; a plain string represents an untyped key. */
 export type Key<V> = string & { readonly __value?: V }
@@ -53,6 +54,13 @@ export const KV = {
     pullHead: family<string, [number: number]>('github-pull-head:'),
     pullNotify: family<string, [number: number]>('github-pull-notify:') },
   /**
+   * Timesheet snapshots: one materialized plan per key, the plan index, and the last sync status.
+   * Reads serve these; domain events and the reconciliation pass refresh them.
+   */
+  timesheet: { plan: family<PlanTimesheet, [plan: number]>('timesheet-plan:'),
+    index: record<{ at: string; plans: number[] }>('timesheet-index'),
+    status: record<{ at: string; error?: string }>('timesheet-sync') },
+  /**
    * Feishu Source: known chats (`true` for direct messages); per-chat history cursor and active topics mapped from topic ID
    * to last-seen timestamp; and per-polled-thread seen message IDs and initialization flag.
    */
@@ -60,5 +68,6 @@ export const KV = {
     topics: family<Record<string, string>, [chat: string]>('feishu-history-threads:'),
     seen: family<string[], [thread: string]>('thread-seen:'), initialized: family<boolean, [thread: string]>('thread-initialized:') },
 }
+
 
 
