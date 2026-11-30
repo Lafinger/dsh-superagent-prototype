@@ -50,18 +50,37 @@ PR 改动了上表之外的路径会被 `scope` 检查阻断，并在飞书话�
 ### `settings/scopes.yml`（模板）
 
 ```yaml
-# 由网关随项目生成；岗位 key 与 settings/team.yml 的 roles[].key 一致
+# 由网关随项目生成；逗号分隔的 glob，避免 CI 与插件各自解析 YAML
 roles:
-  design:    [design/**, docs/**]
-  implement: [app/**, docs/**]
-  approver:  []
-readonly:   [materials/**, analysis/**, settings/**, README.md]
-deny:       [.github/**]        # 任何岗位都不得修改 CI 与仓库配置
+  design: design/**, docs/**
+  implement: app/**, docs/**
+  approver:
+users:                     # GitHub 账号 → 岗位 key；未知账号一律视为越界
+  Lafinger: design
+  zhengze736: implement
+bypass: lafinger-agent     # 机器人（协调者）账号不受限
+readonly: materials/**, analysis/**, settings/**, README.md
+deny: .github/**
 ```
 
 判定优先级：`deny`（一律违规）> `readonly`（一律违规，除非改动人是协调者/机器人）> `roles`（白名单）。
 
-## Actions 检查
+### 生成的文件与实现状态
+
+建仓时网关写入 4 个文件（`writeRepoConventions`）：
+
+| 文件 | 作用 |
+|---|---|
+| `README.md` | 目录表 + 交付流程 + 越界说明 |
+| `settings/scopes.yml` | 角色/账号/只读/禁写/bypass |
+| `.github/scripts/scope-check.mjs` | 检查脚本（解析 scopes.yml、对比 `git diff`）|
+| `.github/workflows/scope.yml` | PR 触发，运行上面的脚本 |
+
+已实测（临时 git 仓库）：设计岗改 `design/` 通过；实施岗改 `materials/` 或 `design/` 失败；`bypass` 名单内账号跳过。
+
+分支保护通过 `PUT /repos/{repo}/branches/main/protection` 设置（要求 `scope` 检查、禁止直推）；私有仓库若因计划限制返回 403，则记入 `warnings` 由人工开启。
+
+**飞书告警**尚未实现（插件侧），见下方「机器人侧告警」。
 
 `.github/workflows/scope.yml`：
 
