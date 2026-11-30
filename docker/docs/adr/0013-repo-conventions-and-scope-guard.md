@@ -1,6 +1,6 @@
 # 仓库规范与越界阻断：生成 README + scopes，Actions 阻断，机器人飞书告警
 
-> 版本 v1.1 ｜ 状态：仓库侧已实现，飞书告警待实现 ｜ 更新：2026-11-30
+> 版本 v1.2 ｜ 状态：已实现（仓库侧 + 飞书告警）｜ 更新：2026-11-30
 
 ## Context
 
@@ -154,3 +154,22 @@ jobs:
 | 4 | 插件：PR 推送时读 `pulls/{n}/files`、按 scopes 判定、飞书告警（幂等）| 2h |
 | 5 | 文档：本 ADR + README 模板说明 + 项目创建接口文档补充 | 1h |
 
+
+
+## 实测与限制（2026-11-30）
+
+端到端验证（临时仓库 `dsh-scope-demo`，验证后已删除）：
+
+| 用例 | 结果 |
+|---|---|
+| 建仓自动生成 README / scopes.yml / 检查脚本 / workflow | ✅ |
+| 实施岗账号改 `design/product/a.md` | ✅ `scope` 失败（阻断）|
+| 同一账号改 `app/web/b.md` | ✅ `scope` 通过 |
+
+**限制：分支保护不可用。** 私有仓库 + GitHub Free 下 `PUT /branches/main/protection` 返回 403（需 Pro 或公开仓库）。因此 `scope` 只做到"检查失败"，不构成强制阻断。
+
+补救（方案 A，待实现）：在协调者**收尾合并前**校验 `pulls/{n}/check-runs`，`scope` 非 success 就拒绝合并并回帖说明——本系统里合并只由协调者执行，卡住这一处等同于卡住合并。
+
+## 飞书告警（已实现）
+
+`src/app/scope-guard.ts` + `Runtime.receive`：push 触发器挂到工单后，独立 try/catch 调 `checkScope`，命中越界即 `outbox.send` 一条通知（消息 ID 含 `(工单, PR, sha)`，天然幂等；`bypass` 账号跳过；老仓库无 scopes.yml 时静默跳过）。
