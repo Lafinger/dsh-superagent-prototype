@@ -29,7 +29,7 @@ describe('project log', () => {
   })
 
   it('renders one ledger row per task with its pull request and times', () => {
-    const text = renderProgress([plan as never], 'Web项目测试', '2026-11-30T12:00:00.000Z')
+    const text = renderProgress([plan as never], 'Web项目测试')
     expect(text).toContain('# Web项目测试进度')
     expect(text).toContain('## 计划 #11 双计数')
     expect(text).toContain('| #12 设计 | 设计岗 | #14 |')
@@ -37,6 +37,7 @@ describe('project log', () => {
   })
 
   it('says so when there is no plan yet', () => {
-    expect(renderProgress([], 'X', '2026-11-30T12:00:00.000Z')).toContain('_暂无计划。_')
+    expect(renderProgress([], 'X')).toContain('_暂无计划。_')
   })
 })
+

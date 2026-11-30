@@ -29,9 +29,10 @@ async function readFile(commands: Commands, repository: string, path: string): P
   } catch { return undefined }
 }
 
-/** Creates or replaces a repository file. */
+/** Creates or replaces a repository file, skipping the write when the content is unchanged. */
 async function writeFile(commands: Commands, repository: string, path: string, text: string, message: string): Promise<void> {
   const existing = await readFile(commands, repository, path)
+  if (existing && existing.text === text) return
   const flags = ['--method', 'PUT', '-f', `message=${message}`, '-f', `content=${Buffer.from(text, 'utf8').toString('base64')}`]
   if (existing?.sha) flags.push('-f', `sha=${existing.sha}`)
   await commands.api(`repos/${repository}/contents/${path}`, ...flags)
@@ -48,11 +49,11 @@ export async function appendEvent(commands: Commands, repository: string, event:
 const label = (value: string | null | undefined): string => (value ? value.replace('T', ' ').replace(/:\d\d(\.\d+)?Z$/, '').slice(0, 16) : '—')
 
 /** Renders the human-readable ledger from the same timesheet the API serves. */
-export function renderProgress(plans: readonly PlanTimesheet[], project = '', at = new Date().toISOString()): string {
+export function renderProgress(plans: readonly PlanTimesheet[], project = ''): string {
   const lines = [
     `# ${project || '项目'}进度`,
     '',
-    '> 由机器人根据 GitHub 的 issue / PR 与工时快照自动生成；事实以 GitHub 为准，最后更新：' + label(at) + '（UTC）',
+    '> 由机器人根据 GitHub 的 issue / PR 与工时快照自动生成；事实以 GitHub 为准，更新记录见提交历史。',
     '',
   ]
   if (!plans.length) lines.push('_暂无计划。_', '')
@@ -76,3 +77,4 @@ export function renderProgress(plans: readonly PlanTimesheet[], project = '', at
 export async function writeProgress(commands: Commands, repository: string, plans: readonly PlanTimesheet[], project = ''): Promise<void> {
   await writeFile(commands, repository, 'docs/progress.md', renderProgress(plans, project), 'docs: refresh the project progress ledger')
 }
+
