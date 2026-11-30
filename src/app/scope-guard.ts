@@ -81,9 +81,9 @@ const FilesSchema = z.array(z.looseObject({ filename: z.string() }))
  * Reads `settings/scopes.yml`, cached by blob sha so an unchanged file costs no call.
  * Returns undefined when the repository has none (older projects stay unchecked).
  */
-export async function readScopes(commands: Commands, store: Store, repository: string): Promise<Scopes | undefined> {
+export async function readScopes(commands: Commands, store: Store): Promise<Scopes | undefined> {
   try {
-    const file = await commands.api(ContentsSchema, `repos/${repository}/contents/settings/scopes.yml`)
+    const file = await commands.api(ContentsSchema, 'contents/settings/scopes.yml')
     const sha = file.sha
     if (sha) {
       const cached = store.get(KV.scope.rules(sha))
@@ -96,8 +96,8 @@ export async function readScopes(commands: Commands, store: Store, repository: s
 }
 
 /** The files a pull request changes, across pages. */
-export async function prFiles(commands: Commands, repository: string, number: number): Promise<string[]> {
-  const pages = await commands.api(FilesSchema, `repos/${repository}/pulls/${number}/files?per_page=100`)
+export async function prFiles(commands: Commands, number: number): Promise<string[]> {
+  const pages = await commands.api(FilesSchema, `pulls/${number}/files?per_page=100`)
   return pages.map(page => page.filename)
 }
 
@@ -109,9 +109,9 @@ const CheckRunsSchema = z.looseObject({ check_runs: z.array(z.looseObject({
  * The repository's `scope` check on one commit. `found: false` means the workflow never ran,
  * which the merge gate treats as a failure unless the project has no CI at all.
  */
-export async function scopeConclusion(commands: Commands, repository: string, sha: string): Promise<{ found: boolean; ok: boolean; detail: string }> {
+export async function scopeConclusion(commands: Commands, sha: string): Promise<{ found: boolean; ok: boolean; detail: string }> {
   try {
-    const runs = await commands.api(CheckRunsSchema, `repos/${repository}/commits/${sha}/check-runs`)
+    const runs = await commands.api(CheckRunsSchema, `commits/${sha}/check-runs`)
     const scope = runs.check_runs.find(run => run.name === 'scope')
     if (!scope) return { found: false, ok: false, detail: 'missing' }
     return { found: true, ok: scope.status === 'completed' && scope.conclusion === 'success', detail: `${scope.status}/${scope.conclusion ?? 'pending'}` }
@@ -119,3 +119,4 @@ export async function scopeConclusion(commands: Commands, repository: string, sh
     return { found: false, ok: false, detail: String(error) }
   }
 }
+

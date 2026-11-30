@@ -260,9 +260,9 @@ export function mainTools(host: MainToolsHost, agent: Agent): Tool[] {
       }).strict(),
       execute: async args => {
         const repository = host.deployment.repository
-        const pull = await host.commands.api(MergePullSchema, `repos/${repository}/pulls/${args.pull}`)
+        const pull = await host.commands.api(MergePullSchema, `pulls/${args.pull}`)
         if (pull.state !== 'open') return { merged: false, pull: args.pull, reason: `pull request is ${pull.state}` }
-        const runs = await host.commands.api(CheckRunsSchema, `repos/${repository}/commits/${pull.head.sha}/check-runs`)
+        const runs = await host.commands.api(CheckRunsSchema, `commits/${pull.head.sha}/check-runs`)
         const scope = runs.check_runs.find(run => run.name === 'scope')
         if (!scope) {
           if (!args.allow_missing_check) {
@@ -271,7 +271,7 @@ export function mainTools(host: MainToolsHost, agent: Agent): Tool[] {
         } else if (scope.status !== 'completed' || scope.conclusion !== 'success') {
           return { merged: false, pull: args.pull, reason: `scope ${scope.status}/${scope.conclusion ?? 'pending'}`, sha: pull.head.sha }
         }
-        await host.commands.api(`repos/${repository}/pulls/${args.pull}/merge`, '--method', 'PUT', '-f', `merge_method=${args.method ?? 'merge'}`)
+        await host.commands.api(`pulls/${args.pull}/merge`, '--method', 'PUT', '-f', `merge_method=${args.method ?? 'merge'}`)
         return { merged: true, pull: args.pull, sha: pull.head.sha }
       },
     }),
@@ -337,4 +337,5 @@ export function mainTools(host: MainToolsHost, agent: Agent): Tool[] {
     }),
   ]
 }
+
 

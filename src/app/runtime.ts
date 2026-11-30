@@ -31,7 +31,7 @@ import { Store } from './store.ts'
 import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
 import { Effects } from './effects.ts'
-import { noteSheetError, plansOfEvent, RECONCILE_MS, refreshPlans, sheetScheduler } from './sheet-sync.ts'
+import { cachedPlans, noteSheetError, plansOfEvent, RECONCILE_MS, refreshPlans, sheetScheduler } from './sheet-sync.ts'
 import { appendEvent, writeProgress, type ProjectEvent } from './project-log.ts'
 import { bypassed, prFiles, readScopes, scopeConclusion, scopeViolations } from './scope-guard.ts'
 import { Prompts } from './prompts.ts'
@@ -196,18 +196,18 @@ export class Runtime extends Service implements SourceHost {
       // Warm the snapshots shortly after start, then re-read the repository on a slow cycle to correct missed events.
       const warmSheets = setTimeout(() => {
         const source = sheetSource()
-        if (!source) return
-        try { refreshPlans(store, source) } catch (error) { noteSheetError(store, error) }
+        let plans = cachedPlans(store) ?? []
+        if (source) { try { plans = refreshPlans(store, source) } catch (error) { noteSheetError(store, error) } }
+        void writeProgress(this.commands.withSignal(this.lifetime), plans)
+          .catch(error => console.error('[project-log] progress failed: ' + String(error)))
       }, 15_000)
       warmSheets.unref?.()
       const reconcileSheets = setInterval(() => {
         const source = sheetSource()
-        if (!source) return
-        try {
-          const plans = refreshPlans(store, source)
-          void writeProgress(this.commands.withSignal(this.lifetime), setup.deployment.repository, plans)
-            .catch(error => console.error('[project-log] progress failed: ' + String(error)))
-        } catch (error) { noteSheetError(store, error) }
+        let plans = cachedPlans(store) ?? []
+        if (source) { try { plans = refreshPlans(store, source) } catch (error) { noteSheetError(store, error) } }
+        void writeProgress(this.commands.withSignal(this.lifetime), plans)
+          .catch(error => console.error('[project-log] progress failed: ' + String(error)))
       }, RECONCILE_MS)
       reconcileSheets.unref?.()
       this.disposers.push(() => { clearTimeout(warmSheets); clearInterval(reconcileSheets) })
@@ -271,11 +271,10 @@ export class Runtime extends Service implements SourceHost {
     const meta = trigger.meta as { number?: number; sha?: string; prAuthor?: string }
     const channel = ticket.channels.find(item => item.source === 'feishu')
     if (!channel || !meta.number || !meta.sha || !meta.prAuthor) return
-    const repository = this.setup.deployment.repository
     const commands = this.commands.withSignal(this.lifetime)
-    const scopes = await readScopes(commands, this.store, repository)
+    const scopes = await readScopes(commands, this.store)
     if (!scopes || bypassed(scopes, meta.prAuthor)) return
-    const files = await prFiles(commands, repository, meta.number)
+    const files = await prFiles(commands, meta.number)
     const bad = scopeViolations(scopes, meta.prAuthor, files)
     if (!bad.length) return
     const role = scopes.users[meta.prAuthor] ?? '未登记账号'
@@ -289,10 +288,9 @@ export class Runtime extends Service implements SourceHost {
   /** Appends one project event to `docs/events.ndjson`, serialized so writes never race. */
   private logProject(event: ProjectEvent): void {
     if (!this.setup.configured()) return
-    const repository = this.setup.deployment.repository
     const commands = this.commands.withSignal(this.lifetime)
     this.projectLog = this.projectLog
-      .then(() => appendEvent(commands, repository, event))
+      .then(() => appendEvent(commands, event))
       .catch(error => console.error('[project-log] failed: ' + String(error)))
   }
   idle(): Promise<void> { return this.passes.idle() }
@@ -302,12 +300,11 @@ export class Runtime extends Service implements SourceHost {
     if (!this.setup.configured()) return
     const channel = ticket.channels.find(item => item.source === 'feishu')
     if (!channel) return
-    const repository = this.setup.deployment.repository
     const commands = this.commands.withSignal(this.lifetime)
     for (const pull of pullsOf(ticket)) {
-      const info = await commands.api(z.looseObject({ state: z.string(), head: z.looseObject({ sha: z.string() }) }), `repos/${repository}/pulls/${pull}`)
+      const info = await commands.api(z.looseObject({ state: z.string(), head: z.looseObject({ sha: z.string() }) }), `pulls/${pull}`)
       if (info.state !== 'closed') continue
-      const scope = await scopeConclusion(commands, repository, info.head.sha)
+      const scope = await scopeConclusion(commands, info.head.sha)
       if (scope.ok) continue
       this.outbox.send({
         id: key('scope-bypass', ticket.id, String(pull)),
@@ -396,6 +393,9 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
+
+
 
 
 

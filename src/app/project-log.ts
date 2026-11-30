@@ -22,28 +22,28 @@ export const eventLine = (event: ProjectEvent, at = new Date().toISOString()): s
 const ContentsSchema = z.looseObject({ content: z.string().nullish(), sha: z.string().nullish() })
 
 /** Reads a repository file; undefined when it does not exist yet. */
-async function readFile(commands: Commands, repository: string, path: string): Promise<{ text: string; sha?: string } | undefined> {
+async function readFile(commands: Commands, path: string): Promise<{ text: string; sha?: string } | undefined> {
   try {
-    const file = await commands.api(ContentsSchema, `repos/${repository}/contents/${path}`)
+    const file = await commands.api(ContentsSchema, `contents/${path}`)
     return { text: Buffer.from(file.content ?? '', 'base64').toString('utf8'), ...(file.sha ? { sha: file.sha } : {}) }
   } catch { return undefined }
 }
 
 /** Creates or replaces a repository file, skipping the write when the content is unchanged. */
-async function writeFile(commands: Commands, repository: string, path: string, text: string, message: string): Promise<void> {
-  const existing = await readFile(commands, repository, path)
+async function writeFile(commands: Commands, path: string, text: string, message: string): Promise<void> {
+  const existing = await readFile(commands, path)
   if (existing && existing.text === text) return
   const flags = ['--method', 'PUT', '-f', `message=${message}`, '-f', `content=${Buffer.from(text, 'utf8').toString('base64')}`]
   if (existing?.sha) flags.push('-f', `sha=${existing.sha}`)
-  await commands.api(`repos/${repository}/contents/${path}`, ...flags)
+  await commands.api(`contents/${path}`, ...flags)
 }
 
 /** Appends one line to the event log, creating it when missing. */
-export async function appendEvent(commands: Commands, repository: string, event: ProjectEvent): Promise<void> {
+export async function appendEvent(commands: Commands, event: ProjectEvent): Promise<void> {
   const path = 'docs/events.ndjson'
-  const existing = await readFile(commands, repository, path)
+  const existing = await readFile(commands, path)
   const body = `${existing?.text ?? ''}${eventLine(event)}\n`
-  await writeFile(commands, repository, path, body, `log: ${event.type}${event.plan ? ` plan #${event.plan}` : ''}`)
+  await writeFile(commands, path, body, `log: ${event.type}${event.plan ? ` plan #${event.plan}` : ''}`)
 }
 
 const label = (value: string | null | undefined): string => (value ? value.replace('T', ' ').replace(/:\d\d(\.\d+)?Z$/, '').slice(0, 16) : '—')
@@ -74,7 +74,8 @@ export function renderProgress(plans: readonly PlanTimesheet[], project = ''): s
 }
 
 /** Replaces the ledger file with the rendered markdown. */
-export async function writeProgress(commands: Commands, repository: string, plans: readonly PlanTimesheet[], project = ''): Promise<void> {
-  await writeFile(commands, repository, 'docs/progress.md', renderProgress(plans, project), 'docs: refresh the project progress ledger')
+export async function writeProgress(commands: Commands, plans: readonly PlanTimesheet[], project = ''): Promise<void> {
+  await writeFile(commands, 'docs/progress.md', renderProgress(plans, project), 'docs: refresh the project progress ledger')
 }
+
 
