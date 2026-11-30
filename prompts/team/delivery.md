@@ -8,7 +8,7 @@ Workers capture and verify the comparison; the orchestrator checks the reported 
 
 Request the reviews that the matched rules, the assignment, these prompts or repository instructions ask for.
 Never enable auto-merge. The agent merges the plan's own pull requests itself, once, at the closing step, and never before.
-Merge at closing only when every task has submitted, CI passes and no objection is open; then merge each PR with `gh pr merge <number> --merge --repo $DSH_SUPERAGENT_GITHUB_REPOSITORY` and confirm each merge landed.
+Merge at closing only when every task has submitted, CI passes and no objection is open; then merge each PR with the `orchestrator_merge` tool, passing the ticket id and the pull request number, and confirm each merge landed. Never run `gh pr merge` yourself: the tool refuses a pull request whose scope check failed or is missing. When it returns `merged: false`, report blocked with its reason and the pull request.
 If a merge is refused, such as a conflict, a red check or a branch protection rule, stop and report blocked with the concrete error and the PR that failed.
 Never merge a pull request that is not one of the plan's own results, and never approve or merge on behalf of a reviewer.
 Credit each person who reviews a PR you opened, once per PR, on every commit of the PR branch: when a human reviewer's feedback on it is first assessed, rewrite the branch so each of its commits carries one `Co-authored-by: <name or login> <id+login@users.noreply.github.com>` trailer per person credited so far, with the id from `gh api users/<login> --jq .id`.

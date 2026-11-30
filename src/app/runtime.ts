@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-skill'
 import type {} from '@deepseek-ai/dsh-subprocess'
+import { z } from 'zod'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { lockSync } from 'proper-lockfile'
@@ -25,12 +26,13 @@ import { ticketCard } from './cards.ts'
 import { MasterAssessor } from './assessment.ts'
 import { KV } from '../kv.ts'
 import { planReference } from './result-routing.ts'
+import { pullsOf } from '../sources/github-pull.ts'
 import { Store } from './store.ts'
 import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
 import { Effects } from './effects.ts'
 import { noteSheetError, plansOfEvent, RECONCILE_MS, refreshPlans, sheetScheduler } from './sheet-sync.ts'
-import { bypassed, prFiles, readScopes, scopeViolations } from './scope-guard.ts'
+import { bypassed, prFiles, readScopes, scopeConclusion, scopeViolations } from './scope-guard.ts'
 import { Prompts } from './prompts.ts'
 import { registerHttp, type HttpHost } from './http.ts'
 import type { LinkTarget } from './views/records.ts'
@@ -165,6 +167,10 @@ export class Runtime extends Service implements SourceHost {
             for (const message of stopEndNotices(ended, request)) outbox.send(message)
             // A completed plan gets its four-timestamp lead time on the plan issue; reporting only, never changes the outcome.
             if (ended.ended?.outcome === 'completed') publishTimesheet(store, setup.deployment, ended)
+            // A merge the gate never saw must not pass silently.
+            if (ended.ended?.outcome === 'completed' || ended.ended?.outcome === 'merged') {
+              void runtime.checkMergedScopes(ended).catch(error => console.error('[scope-guard] merged check failed: ' + String(error)))
+            }
           }
           // Materialize the timesheets this event touches, off the transaction that emitted it.
           refreshSheet(plansOfEvent(store, event))
@@ -177,7 +183,8 @@ export class Runtime extends Service implements SourceHost {
       this.sourceDeps = { store, engine, outbox, commands, sources, get ready() { return runtime.ready },
         get deployment() { return setup.deployment }, configured: () => setup.configured(),
         get setupProblem() { return setup.problem }, get feishuProblem() { return setup.feishuProblem }, receive: trigger => runtime.receive(trigger) }
-      this.toolHost = { context: ctx, engine, store, prompts, sessions, settings: this.settings, assessor, resources,
+      this.toolHost = { context: ctx, engine, store, prompts, sessions, settings: this.settings, assessor, resources, commands,
+        get deployment() { return setup.deployment },
         get github() { return runtime.context({ kind: 'github', health: ['github'] }) },
         requestPass: () => { passes.request() }, sendReplies: () => outbox.sent(),
         quietly: run => { this.quiet++; try { return run() } finally { this.quiet-- } } }
@@ -270,6 +277,26 @@ export class Runtime extends Service implements SourceHost {
     })
   }
   idle(): Promise<void> { return this.passes.idle() }
+
+  /** Flags a pull request merged while its scope check was not successful, so a bypass is never silent. */
+  private async checkMergedScopes(ticket: Ticket): Promise<void> {
+    if (!this.setup.configured()) return
+    const channel = ticket.channels.find(item => item.source === 'feishu')
+    if (!channel) return
+    const repository = this.setup.deployment.repository
+    const commands = this.commands.withSignal(this.lifetime)
+    for (const pull of pullsOf(ticket)) {
+      const info = await commands.api(z.looseObject({ state: z.string(), head: z.looseObject({ sha: z.string() }) }), `repos/${repository}/pulls/${pull}`)
+      if (info.state !== 'closed') continue
+      const scope = await scopeConclusion(commands, repository, info.head.sha)
+      if (scope.ok) continue
+      this.outbox.send({
+        id: key('scope-bypass', ticket.id, String(pull)),
+        kind: 'notice', channel, ticketId: ticket.id,
+        text: `PR #${pull} 在 scope 检查未通过的情况下被合并（${scope.detail}），请人工复核。`,
+      })
+    }
+  }
   pump(): Promise<void> { return this.passes.pump() }
   sendReplies(): Promise<void> { return this.outbox.sent() }
   private closing(): boolean { return this.closingFlag }
@@ -350,6 +377,7 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
 
 
 
