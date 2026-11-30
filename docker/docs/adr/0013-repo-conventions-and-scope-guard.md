@@ -1,0 +1,136 @@
+# 仓库规范与越界阻断：生成 README + scopes，Actions 阻断，机器人飞书告警
+
+> 版本 v1.0 ｜ 状态：已确认（待实现） ｜ 更新：2026-11-30
+
+## Context
+
+新建项目时，网关用 `auto_init: true` 建仓（`gateway.mjs:271`），因此新仓库只有：
+
+- GitHub 自动生成的占位 `README.md`（**没有任何目录/角色约定**）；
+- 网关写入的 `settings/team.yml`（approver、岗位、账号）。
+
+目录约定只写在插件提示词里（`SKILL.md`：`materials/`、`analysis/`、`design/{product,ui}`、`app/{web,api}`、`docs/`），**需求方与新成员在仓库里看不到**。
+
+更关键的是：**越界改动没有任何自动检测**。插件没有调用 `pulls/{n}/files`，仓库没有 Actions / CODEOWNERS / 分支保护。岗位把文件改到自己目录之外，只有人工 review 才能发现。
+
+## Decision
+
+1. **建仓即写规范**：网关在创建仓库、写入 `team.yml` 之后，再写入
+   - `README.md`（目录/角色约定表 + 交付流程）；
+   - `settings/scopes.yml`（角色可写路径、只读路径、禁写路径）。
+2. **仓库内置 Actions 检查**：`.github/workflows/scope.yml` 在 PR 上比较改动文件与 `scopes.yml`，越界即 job 失败；该 check 设为 `main` 的 **required status check**，**越界直接阻断合并**。
+3. **机器人飞书告警**：插件在收到 PR 推送（已有 `github-push` 触发器）时，取该 PR 的改动文件比对 `scopes.yml`；发现越界即由机器人**直发**飞书通知（不依赖模型判断），并列出越界文件。
+4. **严格模式**：Actions 阻断 + 机器人告警双轨；机器人告警不代替阻断。
+
+## 规范文件
+
+### `README.md`（模板）
+
+```markdown
+# <项目名>
+
+## 交付流程
+需求（飞书）→ 计划 issue → 任务 issue → 结果 PR → 评审 → 合并收尾 → 工时表
+
+## 目录约定
+| 目录 | 内容 | 可写角色 |
+|---|---|---|
+| materials/ | 客户资料（只读） | 协调者 |
+| analysis/ | 分析（只读） | 协调者 |
+| design/product/ | 产品说明 | 设计岗 |
+| design/ui/ | 视觉稿 | 设计岗 |
+| app/web/ | 前端代码 | 实施岗 |
+| docs/ | 项目文档 | 全员 |
+| settings/ | 团队与范围配置 | 协调者 |
+
+## 越界改动
+PR 改动了上表之外的路径会被 `scope` 检查阻断，并在飞书话题里提醒。
+```
+
+### `settings/scopes.yml`（模板）
+
+```yaml
+# 由网关随项目生成；岗位 key 与 settings/team.yml 的 roles[].key 一致
+roles:
+  design:    [design/**, docs/**]
+  implement: [app/**, docs/**]
+  approver:  []
+readonly:   [materials/**, analysis/**, settings/**, README.md]
+deny:       [.github/**]        # 任何岗位都不得修改 CI 与仓库配置
+```
+
+判定优先级：`deny`（一律违规）> `readonly`（一律违规，除非改动人是协调者/机器人）> `roles`（白名单）。
+
+## Actions 检查
+
+`.github/workflows/scope.yml`：
+
+```yaml
+name: scope
+on: pull_request
+permissions: { contents: read, pull-requests: read }
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Check changed files against settings/scopes.yml
+        run: |
+          base="origin/${{ github.base_ref }}"
+          git fetch origin "${{ github.base_ref }}" --depth=1
+          files=$(git diff --name-only "$base"...HEAD)
+          # 用 python 解析 scopes.yml，按 deny > readonly > roles 判定；越界打印并 exit 1
+```
+
+配合分支保护：`main` 要求 `scope` 通过（required check），并禁止直接推送。
+
+## 机器人侧告警
+
+| 项 | 说明 |
+|---|---|
+| 触发 | 已有 `github-push` 触发器（PR head 变化）|
+| 数据 | `GET /repos/{repo}/pulls/{n}/files`（一次，仅取 `filename`）|
+| 判定 | 与 Actions 相同规则（同一份 `scopes.yml`），保证两处结论一致 |
+| 通知 | 机器人向该计划的飞书话题发一条：`PR #14 越界改动（实施岗）：app/web/counter.js 以外的文件 design/product/x.md 不允许修改，已阻断合并` |
+| 幂等 | 同一 `(PR, sha)` 只通知一次 |
+| 非阻断 | 告警只是提醒；阻断由 Actions + 分支保护负责 |
+
+## 与既有能力的关系
+
+| 组件 | 关系 |
+|---|---|
+| `createProject`（网关）| 新增写入 README 与 scopes.yml（复用 `writeTeamFile` 的 sha 处理）|
+| `github-push` 触发器 | 告警触发源（已有）|
+| `outbox` | 发送告警（机器人直发，不经模型）|
+| `team.yml` | 岗位 key 与 `scopes.yml` 的 roles 一一对应 |
+
+## 验收标准
+
+1. 新建项目后，仓库里立即存在 `README.md`（含目录表）与 `settings/scopes.yml`；
+2. 岗位在允许目录内改动 → `scope` 检查通过，可合并；
+3. 岗位改动 `materials/` 或 `design/`（当其为实施岗）→ `scope` 失败，**PR 无法合并**；
+4. 同一越界 PR 推送后，计划话题出现一条飞书告警，列出越界文件；
+5. 同一提交重复检测不重复告警；
+6. 管理岗（approver）不写任何文件；协调者/机器人可写 `settings/`、`materials/`；
+7. 越界修复后（还原文件或移入正确目录），`scope` 重新通过，可合并。
+
+## 风险与对策
+
+| 风险 | 对策 |
+|---|---|
+| 私有仓 Actions 分钟数消耗 | 检查仅跑 PR，单次 < 30 秒 |
+| Actions 未启用 / 被禁用 | 机器人告警仍在；分支保护可临时只依赖人工评审 |
+| 管理员直推 `main` 绕过 | 分支保护设置"禁止直推"，必要时加 ruleset |
+| glob 误判（如 `app/**` 与 `app/web/**`）| 统一用 `picomatch` 语义并在 README 写清示例 |
+| 两处规则不一致 | Actions 与机器人都读同一份 `settings/scopes.yml` |
+
+## 实施清单（约 1 天）
+
+| # | 内容 | 估时 |
+|---|---|---|
+| 1 | 网关：README + scopes.yml 模板与写入（建仓后、team.yml 之后）| 3h |
+| 2 | 仓库模板文件：`.github/workflows/scope.yml`（随项目生成）| 2h |
+| 3 | 分支保护：创建项目时调用 API 设 required check + 禁止直推 | 1h |
+| 4 | 插件：PR 推送时读 `pulls/{n}/files`、按 scopes 判定、飞书告警（幂等）| 2h |
+| 5 | 文档：本 ADR + README 模板说明 + 项目创建接口文档补充 | 1h |
