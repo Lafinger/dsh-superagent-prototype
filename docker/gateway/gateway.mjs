@@ -320,7 +320,7 @@ async function putContent(repository, path, text, message, token) {
 /** 岗位的默认可写目录：优先用 team.yml 里的 deliverable_dir，否则按岗位 key 推断。 */
 function pathsOf(role) {
   const dir = String(role.deliverableDir || (String(role.key).includes('design') ? 'design' : 'app')).replace(/\/+$/, '')
-  return [`${dir}/**`, 'docs/**']
+  return [`${dir}/**`]
 }
 
 /** settings/scopes.yml：roles 是岗位可写范围，users 把 GitHub 账号映射到岗位。 */
@@ -342,7 +342,7 @@ function scopesText(spec, bypass = []) {
   }
   if (spec.approver.github && !mapped.has(spec.approver.github)) lines.push(`  ${spec.approver.github}: approver`)
   if (bypass.length) lines.push('', 'bypass: ' + bypass.join(', '))
-  lines.push('', 'readonly: materials/**, analysis/**, settings/**, README.md', 'deny: .github/**')
+  lines.push('', 'readonly: materials/**, analysis/**, settings/**, docs/**, README.md', 'deny: .github/**')
   return lines.join('\n') + '\n'
 }
 
@@ -365,8 +365,22 @@ function readmeText(name) {
     '| `design/product/` | 产品说明 | 设计岗 |',
     '| `design/ui/` | 视觉稿与视觉资产 | 设计岗 |',
     '| `app/web/` | 前端代码 | 实施岗 |',
-    '| `docs/` | 项目文档 | 所有岗位 |',
+    '| `docs/` | 项目进度记录（机器人维护，岗位只读） | 机器人 |',
     '| `settings/` | 团队与范围配置 | 协调者 |',
+    '',
+    '## 项目进度记录（docs/）',
+    '',
+    '`docs/` 记录项目过程，**由机器人自动维护，岗位不要修改**（改了会被 scope 检查拦下）：',
+    '',
+    '| 文件 | 内容 |',
+    '|---|---|',
+    '| `docs/progress.md` | 台账：按计划分节，列出任务、岗位、PR、状态与关键时间 |',
+    '| `docs/events.ndjson` | 事件流水：每行一条 JSON（时间、类型、计划、任务、PR、提交）|',
+    '',
+    '记录的事件：计划建单、计划确认、任务建单、PR 提交与推送、返工、合并、计划关闭。',
+    '',
+    '> 事实以 GitHub 的 issue / PR 为准，`docs/` 只是派生视图；两者不一致时以 GitHub 为准，',
+    '> 机器人会在对账时自动校正。',
     '',
     '## 越界改动',
     '',

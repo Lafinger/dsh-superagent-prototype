@@ -32,6 +32,7 @@ import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
 import { Effects } from './effects.ts'
 import { noteSheetError, plansOfEvent, RECONCILE_MS, refreshPlans, sheetScheduler } from './sheet-sync.ts'
+import { appendEvent, writeProgress, type ProjectEvent } from './project-log.ts'
 import { bypassed, prFiles, readScopes, scopeConclusion, scopeViolations } from './scope-guard.ts'
 import { Prompts } from './prompts.ts'
 import { registerHttp, type HttpHost } from './http.ts'
@@ -84,6 +85,8 @@ export class Runtime extends Service implements SourceHost {
   private readonly sourceLinks = new TextCache(200_000)
   private readonly stopped = new AbortController()
   private readonly disposers: (() => void)[] = []
+  /** Serializes writes to docs/ so two events never race on the same file. */
+  private projectLog: Promise<void> = Promise.resolve()
   private releaseLock?: () => Promise<void>
   private closingFlag = false
   private stopping?: Promise<void>
@@ -171,6 +174,7 @@ export class Runtime extends Service implements SourceHost {
             if (ended.ended?.outcome === 'completed' || ended.ended?.outcome === 'merged') {
               void runtime.checkMergedScopes(ended).catch(error => console.error('[scope-guard] merged check failed: ' + String(error)))
             }
+            for (const planNumber of plansOfEvent(store, event)) runtime.logProject({ type: 'plan_closed', plan: planNumber })
           }
           // Materialize the timesheets this event touches, off the transaction that emitted it.
           refreshSheet(plansOfEvent(store, event))
@@ -199,7 +203,11 @@ export class Runtime extends Service implements SourceHost {
       const reconcileSheets = setInterval(() => {
         const source = sheetSource()
         if (!source) return
-        try { refreshPlans(store, source) } catch (error) { noteSheetError(store, error) }
+        try {
+          const plans = refreshPlans(store, source)
+          void writeProgress(this.commands.withSignal(this.lifetime), setup.deployment.repository, plans)
+            .catch(error => console.error('[project-log] progress failed: ' + String(error)))
+        } catch (error) { noteSheetError(store, error) }
       }, RECONCILE_MS)
       reconcileSheets.unref?.()
       this.disposers.push(() => { clearTimeout(warmSheets); clearInterval(reconcileSheets) })
@@ -251,6 +259,8 @@ export class Runtime extends Service implements SourceHost {
     // A scope violation is a fact rather than a judgement, so the host reports it itself.
     if ((trigger.meta as { kind?: string }).kind === 'push') {
       void this.checkScope(ticket, trigger).catch(error => console.error('[scope-guard] failed: ' + String(error)))
+      const pushed = trigger.meta as { number?: number; sha?: string; prAuthor?: string }
+      this.logProject({ type: 'pr_pushed', plan, ...(pushed.number ? { pr: pushed.number } : {}), ...(pushed.sha ? { sha: pushed.sha } : {}), ...(pushed.prAuthor ? { actor: pushed.prAuthor } : {}) })
     }
     return 'stored'
   }
@@ -275,6 +285,15 @@ export class Runtime extends Service implements SourceHost {
       text: [`PR #${meta.number} 越界改动（${role} ${meta.prAuthor}）：`, ...bad.map(file => `- ${file}`),
         '不在该岗位的允许范围内，scope 检查会阻断合并。'].join('\n'),
     })
+  }
+  /** Appends one project event to `docs/events.ndjson`, serialized so writes never race. */
+  private logProject(event: ProjectEvent): void {
+    if (!this.setup.configured()) return
+    const repository = this.setup.deployment.repository
+    const commands = this.commands.withSignal(this.lifetime)
+    this.projectLog = this.projectLog
+      .then(() => appendEvent(commands, repository, event))
+      .catch(error => console.error('[project-log] failed: ' + String(error)))
   }
   idle(): Promise<void> { return this.passes.idle() }
 
@@ -377,6 +396,8 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
+
 
 
 

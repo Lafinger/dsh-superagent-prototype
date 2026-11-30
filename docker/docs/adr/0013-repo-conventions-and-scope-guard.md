@@ -189,3 +189,20 @@ jobs:
 **兜底**：`Runtime` 在工单结束（`completed`/`merged`）时，对工单跟随的每个 PR 复查 `scope`；若未通过即发飞书告警「PR #N 在 scope 检查未通过的情况下被合并」，消息 ID 含 `(工单, PR)`，每 PR 一条。
 
 **已知边界**：模型仍可能绕过工具直接 `gh pr merge`——此时无法阻止合并，但兜底会立刻发现并留痕；要彻底阻断仍需 GitHub Pro 的分支保护。
+
+## 项目进度落盘（docs/，已实现）
+
+建仓时 README 里声明 `docs/` 的用途，模板同时把 `docs/**` 设为**岗位只读**（写在 `scopes.yml` 的 `readonly`，机器人靠 `bypass` 写入）。
+
+| 文件 | 内容 | 维护者 |
+|---|---|---|
+| `docs/progress.md` | 台账：按计划分节，任务 / 岗位 / PR / 四个时刻 | 机器人（每次对账与计划关闭时重建）|
+| `docs/events.ndjson` | 事件流水，每行一条 JSON：`ts, type, plan, task, pr, sha, actor` | 机器人（事件即时追加）|
+
+事件类型：`pr_pushed`、`plan_closed`（已接）；`plan_created`、`task_created`、`pr_opened`、`pr_merged` 预留。
+
+实现要点：
+
+- 写入串行化（`Runtime.projectLog` 队列），避免同一文件并发写；
+- 写入经 contents API（GET 取 sha → PUT），失败只记 `[project-log]` 日志，不影响主流程；
+- `docs/` 是派生视图，事实仍以 GitHub 为准，对账时自动校正。
