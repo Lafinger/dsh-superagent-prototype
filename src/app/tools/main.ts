@@ -12,15 +12,27 @@ import { readResource, type MainResourceHost, type ResourceHost } from '../resou
 import type { Sessions } from '../sessions.ts'
 import type { Settings } from '../settings.ts'
 import type { Store } from '../store.ts'
+import type { Commands } from '../../infra/commands.ts'
+import type { Deployment } from '../../deployment.ts'
 import { AcknowledgementSchema, readTool, tool, type Tool } from './tool.ts'
 
 const RoutingNoteSchema = z.string().trim()
   .refine(text => wordCount(text) <= NOTE_WORDS, `Routing note must not exceed ${NOTE_WORDS} words (Chinese uses word segmentation). Shorten it; do not split it across deliveries.`)
   .describe(`Optional routing background or explicit human constraint, at most ${NOTE_WORDS} words. Never add implementation instructions or replace the original source.`)
+/** A pull request as the merge gate needs it: its state and head commit. */
+const MergePullSchema = z.looseObject({ state: z.string(), head: z.looseObject({ sha: z.string() }) })
+/** Check runs for a commit; `scope` is the workflow this plugin generates. */
+const CheckRunsSchema = z.looseObject({ check_runs: z.array(z.looseObject({
+  name: z.string(), status: z.string(), conclusion: z.string().nullish(),
+})) })
+
 export interface MainToolsHost {
   readonly context: Context
   readonly engine: Pick<EngineForMainSession, 'decide' | 'attach' | 'reply' | 'requestStatus' | 'note'> & EngineForPeople
   readonly store: Pick<Store, 'tickets' | 'triggers' | 'threads' | 'atomic' | 'replyStatus' | 'settings'>
+  /** Runs the deployment's GitHub CLI, for the closing merge. */
+  readonly commands: Commands
+  readonly deployment: Deployment
   readonly prompts: Pick<Prompts, 'preview' | 'save'>
   readonly sessions: Pick<Sessions, 'status' | 'notify' | 'delivery' | 'modelRetry'>
   readonly settings: Pick<Settings, 'view' | 'block' | 'save' | 'pause' | 'sync'>
@@ -238,6 +250,32 @@ export function mainTools(host: MainToolsHost, agent: Agent): Tool[] {
       },
     }),
     tool({
+      name: 'orchestrator_merge',
+      description: `Merge one of the plan's result pull requests at the closing step. It refuses unless the repository's scope check passed, so a pull request that changes files outside its role can never be merged by the agent.`,
+      schema: z.object({
+        ticket_id: z.string().describe('The ticket whose plan owns the pull request.'),
+        pull: z.number().int().positive().describe('Pull request number.'),
+        method: z.enum(['merge', 'squash', 'rebase']).optional().describe('Merge method; merge by default.'),
+        allow_missing_check: z.boolean().optional().describe('Merge when the repository has no scope check at all, for projects without Actions.'),
+      }).strict(),
+      execute: async args => {
+        const repository = host.deployment.repository
+        const pull = await host.commands.api(MergePullSchema, `repos/${repository}/pulls/${args.pull}`)
+        if (pull.state !== 'open') return { merged: false, pull: args.pull, reason: `pull request is ${pull.state}` }
+        const runs = await host.commands.api(CheckRunsSchema, `repos/${repository}/commits/${pull.head.sha}/check-runs`)
+        const scope = runs.check_runs.find(run => run.name === 'scope')
+        if (!scope) {
+          if (!args.allow_missing_check) {
+            return { merged: false, pull: args.pull, reason: 'scope 检查缺失（仓库未启用 Actions）；确认无 CI 时传 allow_missing_check=true' }
+          }
+        } else if (scope.status !== 'completed' || scope.conclusion !== 'success') {
+          return { merged: false, pull: args.pull, reason: `scope ${scope.status}/${scope.conclusion ?? 'pending'}`, sha: pull.head.sha }
+        }
+        await host.commands.api(`repos/${repository}/pulls/${args.pull}/merge`, '--method', 'PUT', '-f', `merge_method=${args.method ?? 'merge'}`)
+        return { merged: true, pull: args.pull, sha: pull.head.sha }
+      },
+    }),
+    tool({
       name: 'orchestrator_thread_unsubscribe',
       description: 'Drop every ticket subscription on a thread. Later messages there no longer reach those tickets as context; a new positive decision can subscribe it again.',
       schema: z.object({ thread: z.string().describe('Thread key, for example github:123 or feishu:<chat>:<root message>') }).strict(),
@@ -299,3 +337,4 @@ export function mainTools(host: MainToolsHost, agent: Agent): Tool[] {
     }),
   ]
 }
+

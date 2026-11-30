@@ -100,3 +100,22 @@ export async function prFiles(commands: Commands, repository: string, number: nu
   const pages = await commands.api(FilesSchema, `repos/${repository}/pulls/${number}/files?per_page=100`)
   return pages.map(page => page.filename)
 }
+
+const CheckRunsSchema = z.looseObject({ check_runs: z.array(z.looseObject({
+  name: z.string(), status: z.string(), conclusion: z.string().nullish(),
+})) })
+
+/**
+ * The repository's `scope` check on one commit. `found: false` means the workflow never ran,
+ * which the merge gate treats as a failure unless the project has no CI at all.
+ */
+export async function scopeConclusion(commands: Commands, repository: string, sha: string): Promise<{ found: boolean; ok: boolean; detail: string }> {
+  try {
+    const runs = await commands.api(CheckRunsSchema, `repos/${repository}/commits/${sha}/check-runs`)
+    const scope = runs.check_runs.find(run => run.name === 'scope')
+    if (!scope) return { found: false, ok: false, detail: 'missing' }
+    return { found: true, ok: scope.status === 'completed' && scope.conclusion === 'success', detail: `${scope.status}/${scope.conclusion ?? 'pending'}` }
+  } catch (error) {
+    return { found: false, ok: false, detail: String(error) }
+  }
+}
