@@ -173,3 +173,19 @@ jobs:
 ## 飞书告警（已实现）
 
 `src/app/scope-guard.ts` + `Runtime.receive`：push 触发器挂到工单后，独立 try/catch 调 `checkScope`，命中越界即 `outbox.send` 一条通知（消息 ID 含 `(工单, PR, sha)`，天然幂等；`bypass` 账号跳过；老仓库无 scopes.yml 时静默跳过）。
+
+## 合并闸门（方案 A，已实现）
+
+分支保护在私有仓 + Free 计划下不可用，因此把"合并"从模型手里收回：
+
+| 项 | 内容 |
+|---|---|
+| 工具 | `orchestrator_merge(ticket_id, pull, method?, allow_missing_check?)` |
+| 校验 | PR 必须 open；`commits/<head>/check-runs` 中 `scope` 必须为 `completed/success`；缺失时默认拒绝（可用 `allow_missing_check` 放行无 CI 的项目）|
+| 合并 | 通过后由插件调用合并 API（`PUT /pulls/{n}/merge`）并返回 `{ merged, sha }` |
+| 拒绝 | 返回 `{ merged:false, reason }`，协调者按既有规则报 blocked |
+| 提示词 | `prompts/team/delivery.md` 与 `SKILL.md` 已改为"必须用 `orchestrator_merge`，不得直接 `gh pr merge`" |
+
+**兜底**：`Runtime` 在工单结束（`completed`/`merged`）时，对工单跟随的每个 PR 复查 `scope`；若未通过即发飞书告警「PR #N 在 scope 检查未通过的情况下被合并」，消息 ID 含 `(工单, PR)`，每 PR 一条。
+
+**已知边界**：模型仍可能绕过工具直接 `gh pr merge`——此时无法阻止合并，但兜底会立刻发现并留痕；要彻底阻断仍需 GitHub Pro 的分支保护。
