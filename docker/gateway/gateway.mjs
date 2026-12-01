@@ -1053,9 +1053,7 @@ const server = createServer(async (req, res) => {
       const project = findProject(url.searchParams.get('project') ?? '')
       if (!project) return json(res, 404, { error: 'unknown project' })
       const plan = url.searchParams.get('plan')
-      const fresh = url.searchParams.get('fresh')
-      const query = [plan ? `plan=${encodeURIComponent(plan)}` : '', fresh ? `fresh=${encodeURIComponent(fresh)}` : ''].filter(Boolean).join('&')
-      const probe = await call(project, '/orchestrator/api/timesheet', query ? `?${query}` : '')
+      const probe = await call(project, '/orchestrator/api/timesheet', plan ? `?plan=${encodeURIComponent(plan)}` : '')
       res.writeHead(probe.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
       return res.end(probe.text)
     }
@@ -1063,8 +1061,7 @@ const server = createServer(async (req, res) => {
       const rows = []
       const errors = []
       await Promise.all(projects().map(async project => {
-        const fresh = url.searchParams.get('fresh')
-        const probe = await call(project, '/orchestrator/api/timesheet', fresh ? `?fresh=${encodeURIComponent(fresh)}` : '')
+        const probe = await call(project, '/orchestrator/api/timesheet')
         if (!probe.ok) { errors.push({ id: project.id, status: probe.status, error: probe.text.slice(0, 300) }); return }
         try {
           const body = JSON.parse(probe.text)
@@ -1096,6 +1093,7 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.error(`[timesheet-gateway] listening 0.0.0.0:${PORT}, projects=${projects().map(p => p.id).join(',') || '(none)'}`)
 })
+
 
 
 

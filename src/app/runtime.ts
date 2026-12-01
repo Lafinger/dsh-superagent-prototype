@@ -31,7 +31,7 @@ import { Store } from './store.ts'
 import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
 import { Effects } from './effects.ts'
-import { cachedPlans, noteSheetError, plansOfEvent, RECONCILE_MS, refreshPlans, sheetScheduler } from './sheet-sync.ts'
+import { cachedPlans, noteSheetError, plansOfEvent, RECONCILE_MS, refreshPlans } from './sheet-sync.ts'
 import { appendEvent, writeProgress, type ProjectEvent } from './project-log.ts'
 import { bypassed, prFiles, readScopes, scopeConclusion, scopeViolations } from './scope-guard.ts'
 import { Prompts } from './prompts.ts'
@@ -150,7 +150,6 @@ export class Runtime extends Service implements SourceHost {
         triggerOf: (triggerId: string) => store.triggers.get(triggerId),
         planLinkOf: (plan: number) => store.get(KV.planLink(plan)),
       } : undefined
-      const refreshSheet = sheetScheduler(store, sheetSource)
       const engine = this.engine = new Engine({ repo: store, scope: sources, policy, assessor, executor,
         outbox, prepareTicket: (ticket, outcome) => executor.prepare(ticket, outcome), emit: event => {
           // Notify the main Session only about domain events it did not initiate itself.
@@ -176,8 +175,6 @@ export class Runtime extends Service implements SourceHost {
             }
             for (const planNumber of plansOfEvent(store, event)) runtime.logProject({ type: 'plan_closed', plan: planNumber })
           }
-          // Materialize the timesheets this event touches, off the transaction that emitted it.
-          refreshSheet(plansOfEvent(store, event))
         } })
       // Update the `evals` health entry on every pass if an evaluation failed as unavailable within the last hour.
       const evals = board.claim('evals', { state: 'ready', detail: 'No unavailable Eval in the last hour' })
@@ -410,6 +407,7 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
 
 
 

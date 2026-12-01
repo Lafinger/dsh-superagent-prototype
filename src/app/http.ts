@@ -29,7 +29,7 @@ import { sourcesStatus, type SetupState } from './views/sources.ts'
 import { decisionList, search, threadDetail, threadList } from './views/threads.ts'
 import { executorLoad, ticketDetail, ticketList } from './views/tickets.ts'
 import type { PlanTimesheet } from '../sources/timesheet.ts'
-import { cachedPlans, noteSheetError, refreshPlans, sheetStale, snapshotAt } from './sheet-sync.ts'
+import { cachedPlans, sheetStale, snapshotAt } from './sheet-sync.ts'
 import { collectPlan, postTimesheet, timesheetMarkdown } from './timesheet-data.ts'
 
 export interface HttpHost {
@@ -138,33 +138,21 @@ function timesheetSource(runtime: HttpHost) {
 }
 /**
  * `GET /timesheet`: four-timestamp lead time as JSON rows, each with the plan/task/pull links and bodies. Read-only.
- * Snapshots are served from KV; `fresh=1` recomputes, and a failed recompute falls back to the last snapshot as stale.
+ * It serves only the snapshots the scheduled sync wrote; a missing snapshot answers `warming` instead of reading GitHub.
  */
-function timesheetView(runtime: HttpHost, plan: string | undefined, fresh?: string): TimesheetView {
+function timesheetView(runtime: HttpHost, plan: string | undefined): TimesheetView {
   if (!runtime.configured()) throw new RouteError(400, 'Setup is incomplete')
   const identity = projectIdentity(runtime)
   const project = { id: identity.project_id, name: identity.project_name }
   const named = plan !== undefined && plan !== ''
   const number = named ? planNumber(plan) : undefined
   if (named && number === undefined) throw new RouteError(400, 'plan must be a positive integer')
-  const stamped = (plans: PlanTimesheet[], cached: boolean, stale = false): TimesheetView => {
-    const at = snapshotAt(runtime.store)
-    return { schema_version: 2, project, plans, cached, ...(at ? { cached_at: at } : {}), ...(stale ? { stale: true } : {}) }
-  }
-  if (fresh !== '1' && fresh !== 'true') {
-    const hit = cachedPlans(runtime.store, number)
-    if (hit) return stamped(hit, true, sheetStale(runtime.store))
-  }
-  try {
-    const computed = refreshPlans(runtime.store, timesheetSource(runtime), number)
-    if (named && computed.length === 0) throw new RouteError(404, `Plan #${number} not found`)
-    return stamped(computed, false)
-  } catch (error) {
-    // A repository that cannot be read must not take a working snapshot away from the reader.
-    const hit = cachedPlans(runtime.store, number)
-    if (!hit) throw error
-    noteSheetError(runtime.store, error)
-    return stamped(hit, true, true)
+  const plans = cachedPlans(runtime.store, number)
+  const at = snapshotAt(runtime.store)
+  return {
+    schema_version: 2, project, plans: plans ?? [], cached: !!plans,
+    ...(at ? { cached_at: at } : {}), ...(sheetStale(runtime.store) ? { stale: true } : {}),
+    ...(plans ? {} : { warming: true }),
   }
 }
 /** `POST /timesheet/post`: comments one plan's table on its plan issue, unless already there. */
@@ -237,7 +225,7 @@ function routes(runtime: HttpHost): Routes {
     'GET search': ({ query }) => search(views(runtime), query.q ?? '', runtime.sourceLinks),
     'GET sources': () => sourcesStatus(views(runtime), runtime.health, setupState(runtime)),
     'GET settings': () => settingsView(store, runtime.sources, runtime.health, setupState(runtime), runtime.machine.stateDir),
-    'GET timesheet': ({ query }) => timesheetView(runtime, query.plan, query.fresh),
+    'GET timesheet': ({ query }) => timesheetView(runtime, query.plan),
     'POST timesheet/post': ({ query }) => timesheetPost(runtime, query.plan),
     'POST sources/:id/labels': ({ params }) => runtime.settings.refreshLabels(params.id),
     'GET threads': ({ query }) => {
@@ -325,6 +313,7 @@ export function registerHttp(ctx: Context, runtime: HttpHost): () => void {
     } })]
   return () => { for (const dispose of disposers) dispose() }
 }
+
 
 
 

@@ -9,9 +9,8 @@ import type { Store } from './store.ts'
 import { collectAllPlans, collectPlan, type TimesheetSource } from './timesheet-data.ts'
 
 /** How often the whole repository is re-read to correct events that never arrived. */
-export const RECONCILE_MS = 10 * 60_000
+export const RECONCILE_MS = 5 * 60_000
 /** Refreshes of the same plan within this window collapse into one. */
-const DEBOUNCE_MS = 2_000
 
 /** Snapshots of one plan, or of every indexed plan; undefined when none is complete yet. */
 export function cachedPlans(store: Store, plan?: number): PlanTimesheet[] | undefined {
@@ -53,27 +52,6 @@ export function refreshPlans(store: Store, source: TimesheetSource, plan?: numbe
   return computed
 }
 
-/**
- * Collapses bursts of events into one refresh per plan. Refreshes run on a timer, so the GitHub read
- * never blocks the domain transaction that emitted the event.
- */
-export function sheetScheduler(store: Store, source: () => TimesheetSource | undefined): (plans: readonly number[]) => void {
-  const pending = new Map<number, NodeJS.Timeout>()
-  return plans => {
-    for (const plan of plans) {
-      if (pending.has(plan)) continue
-      const timer = setTimeout(() => {
-        pending.delete(plan)
-        const resolved = source()
-        if (!resolved) return
-        try { refreshPlans(store, resolved, plan) } catch (error) { noteSheetError(store, error) }
-      }, DEBOUNCE_MS)
-      timer.unref?.()
-      pending.set(plan, timer)
-    }
-  }
-}
-
 /** Plans a domain event touches: its ticket's plan link, or the plan its trigger text names. */
 export function plansOfEvent(store: Store, event: { type: string; data: Record<string, unknown> }): number[] {
   const planOfTicket = (ticketId: string): number[] => ticketId
@@ -95,3 +73,4 @@ export function plansOfEvent(store: Store, event: { type: string; data: Record<s
     default: return []
   }
 }
+

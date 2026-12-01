@@ -34,7 +34,7 @@ export interface TimesheetPostView { posted: boolean; plan: number; rows: number
 type Delivery = 'injected' | 'pending'
 
 export interface Api {
-  'GET timesheet': { query?: { plan?: string; fresh?: string }; response: TimesheetView }
+  'GET timesheet': { query?: { plan?: string }; response: TimesheetView }
   'POST timesheet/post': { query?: { plan?: string }; response: TimesheetPostView }
   'GET state': { response: StateView }
   'GET overview': { response: OverviewView }
@@ -68,6 +68,7 @@ type Params<P> = P extends `${string}:${infer Name}/${infer Rest}` ? Record<Name
 export type RouteParams<K extends keyof Api> = Params<Path<K>>
 export type ApiRequest<K extends keyof Api> = RouteParams<K> & Omit<Api[K], 'response'>
 export type ApiResponse<K extends keyof Api> = Api[K]['response']
+
 
 
 
