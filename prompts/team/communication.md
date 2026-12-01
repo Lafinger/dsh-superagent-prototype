@@ -123,7 +123,15 @@ Send the 计划草案 and 正式建单 yourself with `lark-cli` (they are longer
 @<岗位A> 请从任务 #17 开始（目录 <dir>），结果 PR 提交后回帖告知。
 @<岗位B> 任务 #18 归你（目录 <dir>），等上游结果 PR 出来我再叫你开始。
 ```
-A line like `任务 #17（设计岗）` without its URL is a defect: rewrite the message.
+A bare number is a defect, not shorthand: **every** time a message names an issue or pull request it carries that item's URL — including a **second mention of the same PR later in the same message**. If the message cannot fit both, drop the second mention, never the link.
+
+审阅汇总 — when several PRs wait for one reviewer, one line each, each with its link:
+```
+@<审阅人> 两件结果等你审阅：
+- 设计 PR #20 <PR 链接>
+- 实施 PR #21 <PR 链接>
+审阅通过后我统一合并并收尾计划 #16。
+```
 
 结果提交 — name the PR, its link, the commit, and the two keys:
 ```

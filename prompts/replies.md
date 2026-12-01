@@ -34,3 +34,5 @@ Use the source routing metadata and worker report when replying; for missing tec
 Use the originating Feishu thread; never guess a recipient or copy private material into GitHub.
 GitHub-origin tickets retain their source reply route unless an explicit Feishu destination is available.
 
+
+Every issue or pull request you name carries its URL, even when the same item already appeared earlier in the message; a bare number is a defect.
