@@ -52,6 +52,7 @@ docker/docs/
 | 工时字段怎么算、从哪来 | [工时统计设计.md](设计/工时统计设计.md) + [工时字段数据来源.md](设计/工时字段数据来源.md) |
 | 接一个完整项目前，先理解协作模型 | [GitHub项目工人设计.md](设计/GitHub项目工人设计.md) + [ADR 0004](adr/0004-project-worker-coordinates-not-executes.md) |
 | 配置机器人 GitHub 账号 / GitHub App | [机器人GitHub账号配置.md](部署/机器人GitHub账号配置.md) / [GitHubApp配置.md](部署/GitHubApp配置.md) |
+| 端口映射不通、wsl --shutdown 后外部访问失败 | [端口映射与WSL重启.md](部署/端口映射与WSL重启.md)（脚本：docker/check-ports.ps1）|
 | 了解某个设计取舍的原因 | [adr/](adr/) |
 | 返工需求怎么落库、怎么通知、怎么关单 | [返工需求持久化与通知.md](设计/返工需求持久化与通知.md) + [ADR 0012](adr/0012-rework-requests-as-issues.md) |
 | 新项目仓库里有什么规范、越界改动怎么拦 | [ADR 0013](adr/0013-repo-conventions-and-scope-guard.md) |
@@ -70,6 +71,7 @@ docker/docs/
 5. **私密配置不入库**：`.env`、`gateway/defaults.env` 等含 token 的文件由 `.gitignore` 排除，只保留示例。
 
 > 早期归档的客户需求与测试材料已于 2026-11-27 移出本目录；需要追溯时从 git 历史（提交 `14bafb9`、`c735769`）取回。
+
 
 
 
