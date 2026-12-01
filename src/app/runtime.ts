@@ -246,22 +246,22 @@ export class Runtime extends Service implements SourceHost {
     if (!link) return result
     const ticket = this.store.tickets.get(link.ticketId)
     if (!ticket || ticket.ended) return result
-    let attached = false
-    try {
-      const meta = trigger.meta as { kind?: string; number?: number }
-      const note = meta.kind === 'push'
-        ? `PR #${meta.number ?? '?'} 推送了新提交（返工版本）：请在飞书话题里回帖说明已收到并 @ 需要重看或继续的人；PR 上也可以留一句。`
-        : `Pull request for plan #${plan}: the role's submitted result`
-      this.engine.attach(link.ticketId, trigger.id, note)
-      attached = true
-    } catch { /* the assessment result stands */ }
-    if (!attached) return result
-    // A scope violation is a fact rather than a judgement, so the host reports it itself.
-    if ((trigger.meta as { kind?: string }).kind === 'push') {
+    // Feishu notices must not depend on the attach: a push reaches the thread either way.
+    const pushed = trigger.meta as { kind?: string; number?: number; sha?: string; prAuthor?: string }
+    if (pushed.kind === 'push') {
       try { this.notifyPush(ticket, trigger) } catch (error) { console.error('[push-notice] ' + String(error)) }
       void this.checkScope(ticket, trigger).catch(error => console.error('[scope-guard] failed: ' + String(error)))
-      const pushed = trigger.meta as { number?: number; sha?: string; prAuthor?: string }
       this.logProject({ type: 'pr_pushed', plan, ...(pushed.number ? { pr: pushed.number } : {}), ...(pushed.sha ? { sha: pushed.sha } : {}), ...(pushed.prAuthor ? { actor: pushed.prAuthor } : {}) })
+    }
+    try {
+      const note = pushed.kind === 'push'
+        ? `PR #${pushed.number ?? '?'} 推送了新提交（返工版本）：请在飞书话题里回帖说明已收到并 @ 需要重看或继续的人；PR 上也可以留一句。`
+        : `Pull request for plan #${plan}: the role's submitted result`
+      this.engine.attach(link.ticketId, trigger.id, note)
+    } catch (error) {
+      // The assessment result stands when the attach is refused, but the notices above already went out.
+      console.error('[receive] attach failed: ' + String(error))
+      return result
     }
     return 'stored'
   }
@@ -410,6 +410,7 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
 
 
 
