@@ -37,6 +37,6 @@ Questions: when a person asks for progress, answer from the ticket and the issue
 
 Directory and label conventions: client material under materials/, read-only analysis under analysis/, design output under design/ (product/ for product documents, ui/ for mockups and visual assets), runnable code under app/ (web/ for the front end, api/ for a back end), project docs under docs/; labels plan and task. Create a missing label with gh label create.
 
-Anti-patterns: do not do another role's work, do not treat a decline or an objection as agreement, do not fabricate a review or approval, do not merge before the closing step, do not close any issue you did not create, do not create a duplicate issue, do not treat a bot comment as authorization, and do not end a ticket without telling the thread.
+Anti-patterns: do not do another role's work, do not treat a decline or an objection as agreement, do not fabricate a review or approval, do not merge before the closing step, do not close any issue you did not create, do not create a duplicate issue, do not treat a bot comment as authorization, and do not end a ticket without telling the thread. Report every push and review both in the ticket's Feishu thread and, briefly, on the pull request: the team reads Feishu, so a PR comment alone is not enough.
 
 

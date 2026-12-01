@@ -250,7 +250,7 @@ export class Runtime extends Service implements SourceHost {
     try {
       const meta = trigger.meta as { kind?: string; number?: number }
       const note = meta.kind === 'push'
-        ? `PR #${meta.number ?? '?'} 推送了新提交（返工版本）：请在本线程回帖说明已收到，并 @ 需要重看或继续的人。`
+        ? `PR #${meta.number ?? '?'} 推送了新提交（返工版本）：请在飞书话题里回帖说明已收到并 @ 需要重看或继续的人；PR 上也可以留一句。`
         : `Pull request for plan #${plan}: the role's submitted result`
       this.engine.attach(link.ticketId, trigger.id, note)
       attached = true
@@ -258,6 +258,7 @@ export class Runtime extends Service implements SourceHost {
     if (!attached) return result
     // A scope violation is a fact rather than a judgement, so the host reports it itself.
     if ((trigger.meta as { kind?: string }).kind === 'push') {
+      try { this.notifyPush(ticket, trigger) } catch (error) { console.error('[push-notice] ' + String(error)) }
       void this.checkScope(ticket, trigger).catch(error => console.error('[scope-guard] failed: ' + String(error)))
       const pushed = trigger.meta as { number?: number; sha?: string; prAuthor?: string }
       this.logProject({ type: 'pr_pushed', plan, ...(pushed.number ? { pr: pushed.number } : {}), ...(pushed.sha ? { sha: pushed.sha } : {}), ...(pushed.prAuthor ? { actor: pushed.prAuthor } : {}) })
@@ -273,9 +274,14 @@ export class Runtime extends Service implements SourceHost {
     if (!channel || !meta.number || !meta.sha || !meta.prAuthor) return
     const commands = this.commands.withSignal(this.lifetime)
     const scopes = await readScopes(commands, this.store)
-    if (!scopes || bypassed(scopes, meta.prAuthor)) return
+    if (!scopes) {
+      console.error('[scope-guard] settings/scopes.yml unavailable; skipped')
+      return
+    }
+    if (bypassed(scopes, meta.prAuthor)) return
     const files = await prFiles(commands, meta.number)
     const bad = scopeViolations(scopes, meta.prAuthor, files)
+    console.error(`[scope-guard] PR #${meta.number} by ${meta.prAuthor}: ${files.length} files, ${bad.length} violations`)
     if (!bad.length) return
     const role = scopes.users[meta.prAuthor] ?? '未登记账号'
     this.outbox.send({
@@ -283,6 +289,17 @@ export class Runtime extends Service implements SourceHost {
       kind: 'notice', channel, ticketId: ticket.id,
       text: [`PR #${meta.number} 越界改动（${role} ${meta.prAuthor}）：`, ...bad.map(file => `- ${file}`),
         '不在该岗位的允许范围内，scope 检查会阻断合并。'].join('\n'),
+    })
+  }
+  /** Posts a push notice to the ticket's Feishu thread, so a push reaches Feishu even when the PR alone is commented. */
+  private notifyPush(ticket: Ticket, trigger: Trigger): void {
+    const meta = trigger.meta as { number?: number; sha?: string }
+    const channel = ticket.channels.find(item => item.source === 'feishu')
+    if (!channel || !meta.number || !meta.sha) return
+    this.outbox.send({
+      id: key('push-notice', ticket.id, String(meta.number), meta.sha),
+      kind: 'notice', channel, ticketId: ticket.id,
+      text: `PR #${meta.number} 有新提交（${meta.sha.slice(0, 7)}），返工版本已记录。`,
     })
   }
   /** Appends one project event to `docs/events.ndjson`, serialized so writes never race. */
@@ -393,6 +410,9 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
+
+
 
 
 

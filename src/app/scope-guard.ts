@@ -75,6 +75,11 @@ export function scopeViolations(scopes: Scopes, login: string, files: readonly s
 export const bypassed = (scopes: Scopes, login: string): boolean => scopes.bypass.includes(login)
 
 const ContentsSchema = z.looseObject({ content: z.string().nullish(), sha: z.string().nullish() })
+
+/** One retry with a short pause: GitHub reads fail transiently and the alert must not be lost. */
+async function attempt<T>(run: () => Promise<T>): Promise<T> {
+  try { return await run() } catch { await new Promise(resolve => setTimeout(resolve, 800)); return run() }
+}
 const FilesSchema = z.array(z.looseObject({ filename: z.string() }))
 
 /**
@@ -83,7 +88,7 @@ const FilesSchema = z.array(z.looseObject({ filename: z.string() }))
  */
 export async function readScopes(commands: Commands, store: Store): Promise<Scopes | undefined> {
   try {
-    const file = await commands.api(ContentsSchema, 'contents/settings/scopes.yml')
+    const file = await attempt(() => commands.api(ContentsSchema, 'contents/settings/scopes.yml'))
     const sha = file.sha
     if (sha) {
       const cached = store.get(KV.scope.rules(sha))
@@ -119,4 +124,5 @@ export async function scopeConclusion(commands: Commands, sha: string): Promise<
     return { found: false, ok: false, detail: String(error) }
   }
 }
+
 
