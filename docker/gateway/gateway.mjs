@@ -24,7 +24,8 @@ const DEFAULTS = process.env.GATEWAY_DEFAULTS || new URL('./defaults.env', impor
 const REPO_DIR = process.env.GATEWAY_REPO_DIR || '/workspace/docker'
 const NETWORK = process.env.GATEWAY_NETWORK || 'dsh-shared'
 const DEFAULT_IMAGE = process.env.GATEWAY_DEFAULT_IMAGE || 'dsh-collaborationagent:05ee9ab9f77304f19b494c71a932a77e55ef47c1'
-const BASE_PORT = Number(process.env.GATEWAY_BASE_PORT || 3085)
+/** 每个实例在自己的网络命名空间里监听同一端口；只有"发布到宿主机"时才需要端口唯一，因此不再按项目分配。 */
+const PROJECT_PORT = Number(process.env.GATEWAY_PROJECT_PORT || 3080)
 
 // ---------- 项目清单 ----------
 function projects() {
@@ -79,15 +80,6 @@ function readDefaults() {
     env[line.slice(0, index).trim()] = line.slice(index + 1)
   }
   return env
-}
-
-function usedPorts() { return new Set(projects().map(project => project.port)) }
-
-function allocatePort() {
-  const taken = usedPorts()
-  let port = BASE_PORT
-  while (taken.has(port)) port += 1
-  return port
 }
 
 // ---------- 实例设置 ----------
@@ -656,8 +648,7 @@ async function createProject(input) {
   const appSecret = String(input.appSecret ?? '').trim()
   if (!appId || !appSecret) throw Object.assign(new Error('需要飞书 App ID 与 App Secret'), { status: 400 })
 
-  const port = Number.isInteger(Number(input.port)) && Number(input.port) > 0 ? Number(input.port) : allocatePort()
-  if (usedPorts().has(port)) throw Object.assign(new Error(`端口 ${port} 已被占用`), { status: 409 })
+  const port = PROJECT_PORT
 
   const image = String(input.image ?? DEFAULT_IMAGE)
   const defaults = readDefaults()

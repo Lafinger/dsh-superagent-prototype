@@ -81,7 +81,9 @@ fi
 if [ ! -d "${DSH_HOME}/profiles/${PROFILE}" ]; then
   log "从 web 模板创建 profile '${PROFILE}'"
   dsh --profile "${PROFILE}" --from-default-profile web --dump-config > /dev/null
-  # 直接生成机器配置，而不是 sed 上游示例：示例里 stateDir 是占位符、飞书行被注释，
+fi
+# 机器配置**每次都重写**：端口等部署参数变化时必须生效（早期版本只在首次创建时写，改端口不生效）。
+# 直接生成机器配置，而不是 sed 上游示例：示例里 stateDir 是占位符、飞书行被注释，
   # 多次 sed 容易改错。这里显式写出本部署需要的键。
   # - webserver: 必须监听 127.0.0.1（插件管理 API 要求 loopback Web 服务器，见 src/app/http.ts）；
   #   宿主经端口映射的访问由容器内的 panel-forward 把网卡 IP:<port> 转发到回环。
@@ -132,9 +134,6 @@ if [ ! -d "${DSH_HOME}/profiles/${PROFILE}" ]; then
     reasoningEffort: high
 EOF
   log "已写入 cordis.patch.yml（stateDir=${STATE_DIR}, port=${PORT}）"
-else
-  log "profile '${PROFILE}' 已存在，保留其 cordis.patch.yml 不动"
-fi
 
 # 面板必须监听 127.0.0.1（插件管理 API 要求 loopback）。若历史配置被写成别的地址，纠正回 127.0.0.1。
 panel_file="${DSH_HOME}/profiles/${PROFILE}/cordis.patch.yml"
@@ -185,3 +184,4 @@ while tmux has-session -t "=${SESSION}" 2>/dev/null; do
 done
 log "tmux session ${SESSION} 已结束，容器退出以便按 restart 策略重启"
 exit 1
+

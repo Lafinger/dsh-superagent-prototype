@@ -14,7 +14,7 @@
 
 param(
   [Parameter(Mandatory = $true)][string]$Name,
-  [Parameter(Mandatory = $true)][int]$Port,
+  [int]$Port = 3080,
   [string]$Alias = '',
   [Parameter(Mandatory = $true)][string]$Repository,
   [string]$Ref = 'main',
@@ -48,8 +48,6 @@ if (-not (docker network inspect dsh-shared 2>$null)) {
 }
 
 # 2. 端口占用检查
-$used = docker ps --format '{{.Ports}}' | Select-String ":$Port->"
-if ($used) { throw "端口 $Port 已被其他容器占用" }
 
 # 3. 项目文件夹
 $folder = Join-Path $PSScriptRoot "dsh-superagent-$Name"
@@ -131,3 +129,5 @@ Write-Host "下一步："
 Write-Host "  1) 把机器人拉进项目群，在面板里配置飞书群与 GitHub 仓库；"
 Write-Host "  2) 探活：docker exec <网关容器> curl -s http://$Alias`:$Port/orchestrator/api/state"
 Write-Host "  3) 工时：docker exec <网关容器> curl -s 'http://127.0.0.1:3090/timesheet?project=$Alias'"
+
+

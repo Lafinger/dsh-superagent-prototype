@@ -4,13 +4,13 @@
       "id": "metahuman",
       "name": "数字人 POC",
       "host": "metahuman",
-      "port": 3084
+      "port": 3080
     },
     {
       "id": "web-test",
       "name": "Web项目测试",
       "host": "web-test",
-      "port": 3085
+      "port": 3080
     }
   ]
 }
