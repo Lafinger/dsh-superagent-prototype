@@ -206,3 +206,11 @@ jobs:
 - 写入串行化（`Runtime.projectLog` 队列），避免同一文件并发写；
 - 写入经 contents API（GET 取 sha → PUT），失败只记 `[project-log]` 日志，不影响主流程；
 - `docs/` 是派生视图，事实仍以 GitHub 为准，对账时自动校正。
+
+## 修订（2026-12-01）：目录按"写入者"而非岗位
+
+- README 的目录表不再写"可写岗位"，改为**按写入者**（机器人 / 对应岗位 / 只读），因为每个项目的岗位可以完全不同；
+- README 增加"怎么读"的索引顺序、任务执行流程（读 task issue → 读 plan 与上游产出 → 只改自己目录 → 提 PR → 回链飞书）、
+  以及"不要改什么"（`docs/`、`settings/`、`.github/`、别人目录）；
+- 岗位目录字段从自由文本改为**下拉选择**：`design`、`design/product/`、`design/ui/`、`app`、`app/web/`、`app/api/`，
+  网关侧同步做白名单校验（非法值返回 400）。

@@ -351,41 +351,52 @@ function readmeText(name) {
   return [
     `# ${name}`,
     '',
-    '## 交付流程',
+    '本仓库是一个项目的工作区：需求、计划、任务、结果都在这里，进度由机器人记录。',
+    'README 是机器人与各岗位 AI 的共同依据——**目录按"谁能写"划分，不绑定具体岗位**（岗位随项目而变，以 `settings/team.yml` 为准）。',
     '',
-    '需求（飞书）→ 计划 issue → 任务 issue → 结果 PR → 评审 → 合并收尾 → 工时表。',
-    '每个计划下有若干任务，每个任务由对应岗位的结果 PR 交付。',
+    '## 怎么读（建议顺序）',
     '',
-    '## 目录约定',
-    '',
-    '| 目录 | 内容 | 可写岗位 |',
+    '| 顺序 | 看什么 | 用来了解 |',
     '|---|---|---|',
-    '| `materials/` | 客户资料（只读） | 协调者 |',
-    '| `analysis/` | 分析（只读） | 协调者 |',
-    '| `design/product/` | 产品说明 | 设计岗 |',
-    '| `design/ui/` | 视觉稿与视觉资产 | 设计岗 |',
-    '| `app/web/` | 前端代码 | 实施岗 |',
-    '| `docs/` | 项目进度记录（机器人维护，岗位只读） | 机器人 |',
-    '| `settings/` | 团队与范围配置 | 协调者 |',
+    '| 1 | `settings/team.yml` | 本项目有哪些岗位、谁负责哪一段 |',
+    '| 2 | `docs/progress.md` | 进度台账：每个计划下的任务、PR 与关键时间 |',
+    '| 3 | Issues（label `plan` / `task`）| 计划做什么、任务分给了谁 |',
+    '| 4 | Pull Requests | 各岗位提交的结果 |',
+    '| 5 | `docs/events.ndjson` | 事件流水，机器可读，一般不用看 |',
     '',
-    '## 项目进度记录（docs/）',
+    '## 目录约定（按写入者）',
     '',
-    '`docs/` 记录项目过程，**由机器人自动维护，岗位不要修改**（改了会被 scope 检查拦下）：',
+    '| 目录 | 放什么 | 谁写 |',
+    '|---|---|---|',
+    '| `materials/` | 客户资料原件 | 机器人 |',
+    '| `analysis/` | 分析材料 | 机器人 |',
+    '| `design/` | 设计产出（产品说明、视觉稿） | 对应岗位 |',
+    '| `app/` | 可运行代码 | 对应岗位 |',
+    '| `docs/` | 进度台账与事件流水 | 机器人 |',
+    '| `settings/` | 团队与范围配置 | 机器人 |',
+    '| `.github/` | CI（`scope` 越界检查） | 机器人 |',
     '',
-    '| 文件 | 内容 |',
-    '|---|---|',
-    '| `docs/progress.md` | 台账：按计划分节，列出任务、岗位、PR、状态与关键时间 |',
-    '| `docs/events.ndjson` | 事件流水：每行一条 JSON（时间、类型、计划、任务、PR、提交）|',
+    '> 具体哪个岗位能写哪个目录，由 `settings/team.yml` 的岗位与 `settings/scopes.yml` 的范围共同决定；',
+    '> 不同项目的岗位可以完全不同，本模板不绑定任何岗位名。',
     '',
-    '记录的事件：计划建单、计划确认、任务建单、PR 提交与推送、返工、合并、计划关闭。',
+    '## 一个任务怎么执行（岗位 AI 视角）',
     '',
-    '> 事实以 GitHub 的 issue / PR 为准，`docs/` 只是派生视图；两者不一致时以 GitHub 为准，',
-    '> 机器人会在对账时自动校正。',
+    '1. 打开属于你的 **task issue**：正文顶部有 `归属计划：#N` 与 `**角色**：…`；',
+    '2. 读该 **plan issue** 与上游已提交的设计/说明（在 `design/` 或对应 PR 里）；',
+    '3. **只改自己目录**下的文件；不要动别人的目录、`docs/`、`settings/`、`.github/`；',
+    '4. 提交 **PR**：正文写 `归属计划 #N`，并把 PR 链接回链到飞书话题；',
+    '5. 收到返工要求时在**同一个 PR** 上继续提交，不要另开 PR。',
     '',
-    '## 越界改动',
+    '## 不要改什么',
     '',
-    'PR 修改了自己岗位范围之外的文件时，`scope` 检查会失败，PR 无法合并；',
-    '协调者也会在飞书话题里提醒越界文件。范围定义见 `settings/scopes.yml`。',
+    '- `docs/`（机器人写）、`settings/`（机器人写）、`.github/`（CI 配置）；',
+    '- 别人岗位的目录（例如设计岗位不要改 `app/`）；',
+    '- 与任务无关的已交付文件。',
+    '',
+    '## 越界会怎样',
+    '',
+    'PR 改动超出 `settings/scopes.yml` 允许的范围时：CI 的 `scope` 检查失败 → 飞书告警 → 合并被拒。',
+    '范围定义见 `settings/scopes.yml`，机器人与 CI 读的是同一份。',
     '',
   ].join('\n')
 }
@@ -557,6 +568,12 @@ function teamSpecFrom(input, collaborators) {
     github: String(role.github ?? collaborators[index] ?? collaborators[0] ?? ''),
     deliverableDir: String(role.deliverableDir ?? ''),
   }))
+  // 目录只能从固定选项里选，避免岗位写到任意路径。
+  for (const role of roles) {
+    if (role.deliverableDir && !DELIVERABLE_DIRS.includes(role.deliverableDir)) {
+      throw Object.assign(new Error(`岗位 ${role.key} 的目录必须是：${DELIVERABLE_DIRS.join(' / ')}`), { status: 400 })
+    }
+  }
   if (!roles.length) return undefined
   if (new Set(roles.map(role => role.key)).size !== roles.length) throw Object.assign(new Error('岗位 key 不能重复'), { status: 400 })
   return { approver, roles }
@@ -623,6 +640,8 @@ async function reconcileProject(project, spec) {
 }
 
 // ---------- 创建 / 删除 ----------
+const DELIVERABLE_DIRS = ['design', 'design/product/', 'design/ui/', 'app', 'app/web/', 'app/api/']
+
 async function createProject(input) {
   const id = String(input.name ?? '').trim().toLowerCase()
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw Object.assign(new Error('项目名只能用小写字母、数字和连字符'), { status: 400 })
@@ -865,7 +884,14 @@ function addRole(values) {
     '<td><input name="roleOrder" placeholder="1" style="width:56px"></td>' +
     '<td><input name="roleOpenId" placeholder="ou_…"><input type="hidden" name="rolePerson"></td>' +
     '<td><input name="roleGithub" placeholder="Lafinger"></td>' +
-    '<td><input name="roleDir" placeholder="design/"></td>' +
+    '<td><select name="roleDir">' +
+      '<option value="design">design</option>' +
+      '<option value="design/product/">design/product/</option>' +
+      '<option value="design/ui/">design/ui/</option>' +
+      '<option value="app">app</option>' +
+      '<option value="app/web/">app/web/</option>' +
+      '<option value="app/api/">app/api/</option>' +
+      '</select></td>' +
     '<td><button type="button" class="danger">删除</button></td>'
   roleBox.appendChild(row)
   var pick = row.querySelector('.roleMember'), open = row.querySelector('[name=roleOpenId]'), person = row.querySelector('[name=rolePerson]')
@@ -896,8 +922,8 @@ document.getElementById('loadMembers').onclick = async function () {
     hint.textContent = '已读取 ' + members.length + ' 人'
   } catch (error) { hint.textContent = '读取失败：' + error.message + '（可手工填 open_id）' }
 }
-addRole({ roleKey: 'design', roleName: '设计岗', roleOrder: '1', roleDir: 'design/' })
-addRole({ roleKey: 'implement', roleName: '实施岗', roleOrder: '2', roleDir: 'app/' })
+addRole({ roleKey: 'design', roleName: '设计岗', roleOrder: '1', roleDir: 'design' })
+addRole({ roleKey: 'implement', roleName: '实施岗', roleOrder: '2', roleDir: 'app' })
 
 var rows = document.getElementById('rows'), out = document.getElementById('out')
 function badge(ok, text, kind) { return '<span class="badge ' + kind + '">' + text + '</span>' }
@@ -1070,6 +1096,9 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.error(`[timesheet-gateway] listening 0.0.0.0:${PORT}, projects=${projects().map(p => p.id).join(',') || '(none)'}`)
 })
+
+
+
 
 
 
