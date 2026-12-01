@@ -124,14 +124,14 @@ export function parseTeam(text: string): Team {
   return { ...(approver ? { approver } : {}), roles }
 }
 
-/** 读仓库里的 settings/team.yml；读不到时返回 undefined。 */
+/**
+ * 读仓库里的 settings/team.yml；读不到就抛错。
+ * team 决定审批人（管理岗）与岗位名：静默降级会生成"少了管理岗"的快照，所以宁可让整轮刷新失败、
+ * 保留上一份完整快照并标 stale，也不发布残缺数据。
+ */
 export function readTeam(cli: string, repository: string): Team | undefined {
-  try {
-    const body = asObject(ghJson(cli, `repos/${repository}/contents/settings/team.yml`))
-    return parseTeam(Buffer.from(asString(body.content), 'base64').toString('utf8'))
-  } catch {
-    return undefined
-  }
+  const body = asObject(ghJson(cli, `repos/${repository}/contents/settings/team.yml`))
+  return parseTeam(Buffer.from(asString(body.content), 'base64').toString('utf8'))
 }
 
 /** 每个计划的话题开始时刻：只认工单消息里出现的 `issues/<n>` 链接。 */
