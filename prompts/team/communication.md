@@ -98,7 +98,17 @@ Observe any stricter repository limit on requesting bot reviews; the three-round
 
 ## 消息模板（飞书，必须照此排版）
 
-Every Feishu message about work follows one of these shapes. **Paste the real link or short SHA; never substitute a bare number for a link.** Keep it short: the message word cap still applies.
+Every Feishu message about work follows one of these shapes. **Paste the real link or short SHA; never substitute a bare number for a link.**
+
+Length budgets by kind — a draft may be long, everything else stays short:
+
+| 消息 | 预算 | 说明 |
+|---|---|---|
+| 计划草案 / 正式建单 | ≤ 400 词 | 可以长，但必须分节、每项一行、每个 issue 都带链接 |
+| 结果提交 / 返工 / 越界 / 收尾 | ≤ 200 词 | 一条说清：链接 + SHA + 谁需要做什么 |
+| 确认、催办、单点回答 | ≤ 60 词 | 一到两句，不重复已有内容 |
+
+Send the 计划草案 and 正式建单 yourself with `lark-cli` (they are longer than the host's reply cap); everything else stays within its budget.
 
 正式建单 — the plan link and every task link must appear, one per line:
 ```
