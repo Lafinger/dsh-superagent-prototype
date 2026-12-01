@@ -24,7 +24,7 @@ docker/docs/
 ├── 部署/                环境与账号配置
 │   ├── 机器人GitHub账号配置.md
 │   └── GitHubApp配置.md
-└── adr/                 架构决策记录（0001–0013）
+└── adr/                 架构决策记录（0001–0014）
 ```
 
 ## 文档状态
@@ -55,6 +55,7 @@ docker/docs/
 | 了解某个设计取舍的原因 | [adr/](adr/) |
 | 返工需求怎么落库、怎么通知、怎么关单 | [返工需求持久化与通知.md](设计/返工需求持久化与通知.md) + [ADR 0012](adr/0012-rework-requests-as-issues.md) |
 | 新项目仓库里有什么规范、越界改动怎么拦 | [ADR 0013](adr/0013-repo-conventions-and-scope-guard.md) |
+| 飞书消息该长什么样（链接/SHA/模板）| [ADR 0014](adr/0014-feishu-message-templates.md) |
 | 同一 PR 推了返工提交，飞书怎么通知 | [PR推送返工通知.md](设计/PR推送返工通知.md) |
 
 ## 维护约定
@@ -66,6 +67,7 @@ docker/docs/
 5. **私密配置不入库**：`.env`、`gateway/defaults.env` 等含 token 的文件由 `.gitignore` 排除，只保留示例。
 
 > 早期归档的客户需求与测试材料已于 2026-11-27 移出本目录；需要追溯时从 git 历史（提交 `14bafb9`、`c735769`）取回。
+
 
 
 

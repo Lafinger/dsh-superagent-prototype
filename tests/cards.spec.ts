@@ -112,8 +112,8 @@ it.each(RULES)('%s (%s)', (_rule, file, says, gone = []) => {
 })
 
 it('keeps each role\'s own instructions short', () => {
-  expect(masterPrompt.length).toBeLessThan(1400)
-  expect(workerPrompt.length).toBeLessThan(1000)
+  expect(masterPrompt.length).toBeLessThan(2000)
+  expect(workerPrompt.length).toBeLessThan(2000)
 })
 
 const trigger: Trigger = { id: 'request-1', source: 'github', threads: [{ source: 'github', id: '42' }], actor: { source: 'github', id: 'alice' }, human: true,
@@ -195,5 +195,6 @@ it('keeps what a model reads in a preview as written: code, angle brackets and l
   expect(triggerCard({ ...trigger,
     text }).preview).toBe('Fix `Map<string, T>` typing, see [the issue](https://github.com/acme/widgets/issues/7) **now**')
 })
+
 
 

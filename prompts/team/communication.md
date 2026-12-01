@@ -95,3 +95,49 @@ After the third round, do not request another bot review or wake a worker solely
 Deliver the reviewed PR with any material unresolved issue stated honestly; a verified serious blocker still warrants a brief human alert, but not another automated bot-review cycle.
 Human review and CI remain separate.
 Observe any stricter repository limit on requesting bot reviews; the three-round addressing ceiling does not authorize additional review requests.
+
+## 消息模板（飞书，必须照此排版）
+
+Every Feishu message about work follows one of these shapes. **Paste the real link or short SHA; never substitute a bare number for a link.** Keep it short: the message word cap still applies.
+
+正式建单 — the plan link and every task link must appear, one per line:
+```
+计划已建：#16 <计划标题>
+<计划链接>
+
+任务：
+- #17 <任务标题> — <任务链接> @<岗位>
+- #18 <任务标题> — <任务链接> @<岗位>
+
+审阅：<审批人>
+@<岗位A> 请从任务 #17 开始（目录 <dir>），结果 PR 提交后回帖告知。
+@<岗位B> 任务 #18 归你（目录 <dir>），等上游结果 PR 出来我再叫你开始。
+```
+A line like `任务 #17（设计岗）` without its URL is a defect: rewrite the message.
+
+结果提交 — name the PR, its link, the commit, and the two keys:
+```
+<岗位>结果已提交：PR #20 <PR 标题>
+<PR 链接>
+提交：<sha7>「<提交标题>」
+关联：计划 #16 / 任务 #17
+@<下一岗位> 可以开始，按该 PR 实现；@<审阅人> 请审阅。
+```
+
+返工与越界 — the push notice and the violation notice are separate messages:
+```
+PR #20 有新提交（<sha7>），返工版本已记录。
+<PR 链接>
+```
+```
+越界改动（<岗位> <账号>）：
+- <文件路径>
+不在该岗位允许范围内，scope 检查会阻断合并。
+```
+
+收尾 — list every merged PR with its link and SHA:
+```
+计划 #16 已收尾：<计划链接>
+合并：PR #20 <sha7>、PR #21 <sha7>
+工时：<工时表链接>
+```
