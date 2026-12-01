@@ -1,0 +1,44 @@
+name: laborhours
+
+# 与 docker/gateway 相同的思路：镜像只提供运行时，应用代码从宿主挂载并在启动时构建。
+# 仓库更新流程：git pull → docker compose up -d --force-recreate（**不会重建镜像**）。
+
+services:
+  workbench:
+    image: node:22-alpine
+    container_name: laborhours-workbench
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      GSXT_WORKBENCH_HOST: "0.0.0.0"
+      GSXT_WORKBENCH_PORT: "9014"
+      GSXT_WORKBENCH_CONTAINER: "1"
+      GSXT_GATEWAY_ORIGIN: ${GSXT_GATEWAY_ORIGIN:-http://192.168.2.170:3090}
+      PNPM_VERSION: ${PNPM_VERSION:-10.21.0}
+      NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+    volumes:
+      # 源码目录（默认 ../../../../LaborHours），可用 LABORHOURS_SRC 覆盖
+      - ${LABORHOURS_SRC:-../../../../LaborHours}:/app
+      # 依赖装进命名卷，仓库目录保持干净
+      - laborhours-modules:/app/node_modules
+      # pnpm 的全局 store 也放命名卷：放到 Windows 挂载目录会 EIO
+      - laborhours-store:/pnpm-store
+      - ./entrypoint.sh:/usr/local/bin/laborhours-entrypoint.sh:ro
+    entrypoint: ["sh", "/usr/local/bin/laborhours-entrypoint.sh"]
+    ports:
+      - "${LABORHOURS_BIND:-0.0.0.0}:9014:9014"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:9014/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  laborhours-modules:
+  laborhours-store:
