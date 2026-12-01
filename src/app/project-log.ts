@@ -21,21 +21,35 @@ export const eventLine = (event: ProjectEvent, at = new Date().toISOString()): s
 
 const ContentsSchema = z.looseObject({ content: z.string().nullish(), sha: z.string().nullish() })
 
-/** Reads a repository file; undefined when it does not exist yet. */
+/** Reads a repository file; undefined only when GitHub says it does not exist (a failed read is an error, not "missing"). */
 async function readFile(commands: Commands, path: string): Promise<{ text: string; sha?: string } | undefined> {
   try {
     const file = await commands.api(ContentsSchema, `contents/${path}`)
     return { text: Buffer.from(file.content ?? '', 'base64').toString('utf8'), ...(file.sha ? { sha: file.sha } : {}) }
-  } catch { return undefined }
+  } catch (error) {
+    if (/\b404\b|Not Found/.test(String(error))) return undefined
+    throw error
+  }
 }
 
 /** Creates or replaces a repository file, skipping the write when the content is unchanged. */
 async function writeFile(commands: Commands, path: string, text: string, message: string): Promise<void> {
+  const put = async (sha?: string): Promise<void> => {
+    const flags = ['--method', 'PUT', '-f', `message=${message}`, '-f', `content=${Buffer.from(text, 'utf8').toString('base64')}`]
+    if (sha) flags.push('-f', `sha=${sha}`)
+    await commands.api(`contents/${path}`, ...flags)
+  }
   const existing = await readFile(commands, path)
   if (existing && existing.text === text) return
-  const flags = ['--method', 'PUT', '-f', `message=${message}`, '-f', `content=${Buffer.from(text, 'utf8').toString('base64')}`]
-  if (existing?.sha) flags.push('-f', `sha=${existing.sha}`)
-  await commands.api(`contents/${path}`, ...flags)
+  try {
+    await put(existing?.sha)
+  } catch (error) {
+    // A read that raced with a concurrent write leaves the sha stale; re-read once before giving up.
+    if (!/sha|422/i.test(String(error))) throw error
+    const fresh = await readFile(commands, path)
+    if (fresh && fresh.text === text) return
+    await put(fresh?.sha)
+  }
 }
 
 /** Appends one line to the event log, creating it when missing. */

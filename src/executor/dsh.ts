@@ -34,6 +34,9 @@ const BACKGROUND_LIMIT_MS = 30 * 60_000
 const SHUTDOWN_STOP_MS = 10_000
 /** How long a worker that goes on after a passing failure waits for a worker slot, or for processing to resume, between looks. */
 const SLOT_WAIT_MS = 5000
+/** A worker turn that makes no progress for this long is interrupted, so the Engine dispatches it again. */
+const WATCHDOG_MS = 60_000
+const STALL_MS = Number(process.env.SUPERAGENT_WATCHDOG_STALL_MS ?? 8 * 60_000)
 /** True when an input comes from a person (a non-context human trigger or a direct text input such as a status request). */
 const fromPerson = (input?: TicketInput): boolean => input?.kind === 'trigger' ? !!input.human && !input.context : input?.kind === 'text'
 /**
@@ -224,6 +227,9 @@ export class DshExecutor implements Executor {
   private readonly personal = new Map<string, string>()
   /** The timers of workers that go on after a passing failure, which dispose clears. */
   private readonly timers = new Set<ReturnType<typeof setTimeout>>()
+  /** Tickets whose delivered Input has not started a turn yet, with the time it was handed over. */
+  private readonly pending = new Map<string, number>()
+  private readonly watchdog: ReturnType<typeof setInterval>
   /** Registers the `launch` and `delivery` effect handlers; both are held (concurrency limit 0) while processing is paused. */
   constructor(private readonly host: ExecutorHost) {
     this.slots = new WorkerSlots(() => host.store.tickets.open().filter(ticket => this.running(ticket)).map(ticket => ticket.id),
@@ -233,6 +239,40 @@ export class DshExecutor implements Executor {
       retry: [5000, 300_000] })
     // Failed input deliveries are recorded on the ticket itself rather than reported through the `delivery` effect health entry (`quiet: true`).
     host.effects.handle('delivery', payload => this.deliverQueued(payload.ticketId), { limit: () => host.paused() ? 0 : 4, quiet: true })
+    // A turn that stops making progress leaves a delivered Input unanswered: interrupt it so the Engine dispatches again.
+    this.watchdog = setInterval(() => {
+      try { this.checkProgress() } catch (error) { console.error('[watchdog] failed: ' + String(error)) }
+    }, WATCHDOG_MS)
+    this.watchdog.unref?.()
+  }
+  /**
+   * Restarts a ticket whose delivered Input never started a turn. A worker that took the Input is busy, not stuck; one that
+   * stayed idle with the Input in hand would otherwise leave a person unanswered until somebody restarts the host.
+   */
+  private checkProgress(): void {
+    const now = Date.now()
+    for (const ticket of this.host.store.tickets.open()) {
+      const since = this.pending.get(ticket.id)
+      if (since === undefined) continue
+      if (!runningAssignment(ticket)) { this.pending.delete(ticket.id); continue }
+      if (this.host.context.agents.get(workerSessionId(ticket.id) as SessionId)?.status === 'running') {
+        this.pending.delete(ticket.id)
+        continue
+      }
+      if (now - since < STALL_MS) continue
+      this.pending.delete(ticket.id)
+      console.error(`[watchdog] ticket ${ticket.id}: an Input stayed unprocessed for ${Math.round(STALL_MS / 60_000)} min; restarting its turn`)
+      this.interrupt(ticket.id)
+    }
+  }
+  /** The per-ticket half of `resume`: cancel the silent session, stop its work, and let the Engine re-dispatch the ticket. */
+  private interrupt(ticketId: string): void {
+    const ticket = this.host.store.tickets.get(ticketId)
+    const assignment = ticket ? runningAssignment(ticket) : undefined
+    if (!ticket || !assignment) return
+    this.host.context.agents.get(workerSessionId(ticket.id) as SessionId)?.cancel({ kind: 'user' }, { keepInbox: true })
+    this.stopWork(ticket.id, 'the watchdog found no progress', true)
+    this.host.engine.assignmentInterrupted(ticket.id, assignment.id)
   }
   /** Populates a newly accepted ticket's `execution` attributes (worktree name, workspace directory, and assignment text). */
   prepare(ticket: Ticket, outcome: Extract<AssessmentOutcome, { kind: 'accept' }>): Ticket {
@@ -340,6 +380,8 @@ export class DshExecutor implements Executor {
     if (message === undefined) return
     const text = message.length > ASSIGNMENT_CHARS ? JSON.stringify(capped(message, ASSIGNMENT_CHARS, inputResource(ticket.id, input.id))) : message
     await this.host.sessions.prompt(workerSessionId(ticket.id), input.id, text, 'steer', live)
+    // The watchdog owns this stamp: it is cleared once the worker's turn picks the Input up.
+    this.pending.set(ticket.id, Date.now())
   }
   /** Formats a trigger on `ticket` for the worker, including a preview of the replied-to message when the worker has not yet seen it. */
   private async triggerCard(ticket: Ticket, triggerId: string, note?: string): Promise<object | undefined> {
@@ -512,6 +554,8 @@ export class DshExecutor implements Executor {
   }
   /** Unsubscribes from host agent events and clears any pending transient-retry timers. */
   dispose(): void {
+    clearInterval(this.watchdog)
+    this.pending.clear()
     for (const dispose of this.disposers.splice(0)) dispose()
     for (const timer of this.timers) clearTimeout(timer)
     this.timers.clear()
@@ -671,3 +715,6 @@ export class DshExecutor implements Executor {
     })
   }
 }
+
+
+
