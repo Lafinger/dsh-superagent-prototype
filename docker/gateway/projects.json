@@ -2,7 +2,7 @@
   "projects": [
     {
       "id": "metahuman",
-      "name": "数字人 POC",
+      "name": "Web数字人测试",
       "host": "metahuman",
       "port": 3080
     },
@@ -14,3 +14,4 @@
     }
   ]
 }
+
