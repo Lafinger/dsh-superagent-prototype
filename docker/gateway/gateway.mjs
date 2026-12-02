@@ -859,7 +859,8 @@ var roleBox = document.getElementById('roles')
 function optionHtml(m) { return '<option value="' + m.openId + '">' + m.name + '</option>' }
 function fillMemberSelects() {
   document.getElementById('approverPick').innerHTML = '<option value="">（手工填 open_id）</option>' + members.map(optionHtml).join('')
-  var selects = roleBox.querySelectorAll('select')
+  // 只重填「成员」下拉；目录下拉（select[name=roleDir]）保留自己的 6 个选项。
+  var selects = roleBox.querySelectorAll('select.roleMember')
   for (var i = 0; i < selects.length; i++) {
     var current = selects[i].value
     selects[i].innerHTML = '<option value="">（手工填）</option>' + members.map(optionHtml).join('')
@@ -985,7 +986,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://gateway')
   try {
     if (req.method === 'GET' && url.pathname === '/') {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
       return res.end(PAGE)
     }
     if (url.pathname === '/healthz') return json(res, 200, { ok: true, projects: projects().length })
