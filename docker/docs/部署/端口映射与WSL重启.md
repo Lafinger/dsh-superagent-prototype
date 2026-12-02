@@ -53,14 +53,17 @@ docker-desktop 发行版（Docker 引擎在这里）
 pwsh -File docker/check-ports.ps1
 ```
 
-脚本按三层判断，并给出对应修复：
+脚本按四层判断，并给出对应修复：
 
 | 检查层 | 手段 |
 |---|---|
 | 容器在跑？ | `docker ps --filter name=…` |
 | 端口发布了吗？ | `docker port` |
-| 宿主可达？ | `Test-NetConnection -Port` |
+| **宿主真能拿到响应？** | **真实 HTTP 请求**（`Invoke-WebRequest -NoProxy`），打印状态码与耗时 |
 | 容器内应用起来了吗？ | `docker exec … wget 127.0.0.1:<port>` |
+
+> 早先版本只用 `Test-NetConnection` 判断"宿主可达"，会漏掉本文描述的这种**半坏状态**：
+> TCP 能建立、请求发得出去、响应回不来。现在以 HTTP 实测为准。
 
 判定逻辑：
 
@@ -91,3 +94,4 @@ docker exec dsh-timesheet-gateway-gateway-1 wget -qO- http://127.0.0.1:3090/heal
 2. 每次 WSL 重启后，对发布端口各跑一次 `docker compose up -d --force-recreate`；
 3. 定期（或怀疑时）跑一次 `docker/check-ports.ps1`；
 4. 记住这条经验：**容器健康 ≠ 端口可用**，要看宿主侧。
+
