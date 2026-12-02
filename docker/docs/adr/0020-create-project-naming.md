@@ -36,7 +36,8 @@
 ## Consequences
 
 - 表单只有两个必填概念：**项目ID（机器）** 与 **项目名（人看）**，仓库名随之确定；
-- 新建项目的仓库名不再带 `dsh-` 前缀；**已存在的项目不受影响**（`metahuman` → `dsh-metahuman-demo`、`web-test` → `web-test` 都仍是原仓库）；
+- 新建项目的仓库名不再带 `dsh-` 前缀；`web-test` 本来就是 `lafinger-agent/web-test`，不受影响；
+- **`metahuman` 已于 2026-12-02 改名**：仓库由 `dsh-metahuman-demo` 改为 `metahuman`（GitHub 保留旧地址的 301 跳转），实例的 `GITHUB_REPOSITORY` 与 `PROJECT_ID` 同步改为 `lafinger-agent/metahuman`；
 - 通过 API 仍可显式传 `repoName` 覆盖（脚本场景），只是面板不再暴露；
 - 文档（`接口/项目创建接口文档.md`、`接口/局域网-项目创建接口.md`）已同步：`displayName` 说明改为"项目名（建议填飞书群名）"，`repoName` 默认改为"同 name"。
 
@@ -56,3 +57,4 @@ LaborHours 前端属于**别人维护的仓库**，本项目不再改动它的�
 
 - 本项目只维护 `docker/` 下的部署与网关；工时工作台的界面与交互由 LaborHours 仓库负责；
 - 需要调整工作台展示时，通过 issue/PR 交给该仓库的维护者，不在本项目里直接改。
+
