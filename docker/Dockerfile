@@ -96,3 +96,6 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=5 \
 
 # tini 负责回收 tmux 与 dsh 留下的孤儿进程
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
+
+# 群里的资料附件：把常见文档转成 Markdown 交给协调者阅读（不引入 LibreOffice）。
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pip && rm -rf /var/lib/apt/lists/* && pip3 install --break-system-packages --no-cache-dir "markitdown[docx,xlsx,pptx,pdf]"
