@@ -24,9 +24,35 @@ docker compose stop           # 停止
 
 ## 仓库更新后的更新流程（不重建镜像）
 
+**一条命令**（拉取 → 重启容器 → 等健康 → 验证页面）：
+
+```powershell
+pwsh -File docker/laborhours/update.ps1
+```
+
+输出示例：
+
+```
+== 拉取 C:\...\LaborHours
+更新：0689afe → f2e8811（main）
+  f2e8811 适配 1201 工时快照及项目实例网关契约
+== 重启容器（容器内构建，不重建镜像）
+== 等待健康
+== 验证页面
+
+提交         0689afe → f2e8811
+容器         laborhours-workbench（healthy，45s）
+页面         http://127.0.0.1:9014/ → HTTP 200 · 项目管理 · AIRT 365
+```
+
+参数：`-Source`（源码路径）、`-Container`、`-Url`、`-HealthTimeoutSec`（默认 420）。
+`git pull` 不是快进（有本地改动）时脚本会直接失败并提示，不会强推。
+
+手动等价步骤：
+
 ```powershell
 cd C:\Users\cjh13\Desktop\项目管理工作台\LaborHours
-git pull
+git pull --ff-only
 cd ..\dsh-superagent\dsh-superagent-prototype\docker\laborhours
 docker compose up -d --force-recreate
 ```
@@ -68,3 +94,4 @@ docker compose up -d --force-recreate
 | 镜像 | 专用镜像 `laborhours/workbench:local` | 通用 `node:22-alpine`，**不再产生专用镜像** |
 
 > 旧容器 `laborhours-workbench` 与旧镜像 `laborhours/workbench:local` 已删除。
+
