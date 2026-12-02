@@ -33,6 +33,7 @@ import { TextCache } from './cache.ts'
 import { Effects } from './effects.ts'
 import { cachedPlans, noteSheetError, plansOfEvent, RECONCILE_MS, refreshPlans } from './sheet-sync.ts'
 import { appendEvent, writeProgress, type ProjectEvent } from './project-log.ts'
+import { saveFeishuAttachments } from './feishu-inbox.ts'
 import { bypassed, prFiles, readScopes, scopeConclusion, scopeViolations } from './scope-guard.ts'
 import { Prompts } from './prompts.ts'
 import { registerHttp, type HttpHost } from './http.ts'
@@ -116,6 +117,7 @@ export class Runtime extends Service implements SourceHost {
       const commands = this.commands = new Commands(() => setup.deployment, setup.commandEnvironment, this.lifetime)
       const board = this.board
       const effects = this.effects = new Effects(store, board)
+    effects.handle('attachment', payload => this.saveAttachment(payload), { retry: [2_000, 10_000], quiet: true })
       const sources = this.sources = new SourceRegistry(() => store.settings(), board, kind => {
         // Sync source member lists once startup completes when a source plugin loads dynamically.
         if (kind.policy?.sync) void this.ready?.then(() => this.settings.syncable().includes(kind.kind) ? this.settings.sync(kind.kind) : undefined)
@@ -250,6 +252,11 @@ export class Runtime extends Service implements SourceHost {
       void this.checkScope(ticket, trigger).catch(error => console.error('[scope-guard] failed: ' + String(error)))
       this.logProject({ type: 'pr_pushed', plan, ...(pushed.number ? { pr: pushed.number } : {}), ...(pushed.sha ? { sha: pushed.sha } : {}), ...(pushed.prAuthor ? { actor: pushed.prAuthor } : {}) })
     }
+    // 附件入队落盘（effect 带重试）；坐标交给协调者自己读。
+    if (pushed.kind === 'file' || pushed.kind === 'image') {
+      try { this.effects.enqueue('attachment', trigger.id, { ticketId: ticket.id, triggerId: trigger.id }) }
+      catch (error) { console.error('[attachment] ' + String(error)) }
+    }
     try {
       const note = pushed.kind === 'push'
         ? `PR #${pushed.number ?? '?'} 推送了新提交（返工版本）：请在飞书话题里回帖说明已收到并 @ 需要重看或继续的人；PR 上也可以留一句。`
@@ -261,6 +268,20 @@ export class Runtime extends Service implements SourceHost {
       return result
     }
     return 'stored'
+  }
+
+  /** 把飞书附件保存进工单工作区，并把结果告诉工单的飞书话题；失败只提示，不阻断工单。 */
+  private async saveAttachment({ ticketId, triggerId }: { ticketId: string; triggerId: string }): Promise<void> {
+    const ticket = this.store.tickets.get(ticketId)
+    const trigger = this.store.triggers.get(triggerId)
+    if (!ticket || !trigger) return
+    const saved = await saveFeishuAttachments(this.commands.withSignal(this.lifetime), ticket, trigger)
+    const channel = ticket.channels.find(item => item.source === 'feishu')
+    if (!channel) return
+    const detail = saved.length
+      ? '附件已保存：' + saved.map(item => item.relative + '（' + Math.max(1, Math.round(item.bytes / 1024)) + ' KB）').join('、')
+      : '附件保存失败：请重新发送，或确认机器人能下载该文件。'
+    this.outbox.send({ id: key('attachment', ticket.id, trigger.id), kind: 'notice', channel, ticketId: ticket.id, text: detail })
   }
 
   /** Reports a pull request that changes files outside its role's scope; never blocks the attach. */
@@ -407,6 +428,8 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
+
 
 
 
