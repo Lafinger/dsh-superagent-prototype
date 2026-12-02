@@ -11,7 +11,12 @@
       "name": "Web项目测试",
       "host": "web-test",
       "port": 3080
+    },
+    {
+      "id": "web-test2",
+      "name": "Web项目测试2",
+      "host": "web-test2",
+      "port": 3080
     }
   ]
 }
-

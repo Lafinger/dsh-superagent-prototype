@@ -60,6 +60,7 @@ docker/docs/
 | 工时接口为什么是只读快照 | [ADR 0015](adr/0015-timesheet-read-only-snapshots.md) |
 | 实例端口为什么统一成 3080 | [ADR 0016](adr/0016-uniform-instance-port.md) |
 | 工时工作台为什么不再重建镜像 | [ADR 0017](adr/0017-laborhours-mounted-source-build.md) |
+| 群成员发资料，智能体怎么读、怎么归档、怎么推进 | [设计/飞书资料管道研究.md](设计/飞书资料管道研究.md) |
 | Worker 回合卡住为什么不靠人工重启 | [ADR 0018](adr/0018-worker-watchdog.md) |
 | GitHub 读取为什么重试、以及为什么仍然会失败 | [ADR 0019](adr/0019-bounded-github-read-retries.md) |
 | 创建项目为什么只有「项目ID」和「项目名」 | [ADR 0020](adr/0020-create-project-naming.md) |
@@ -74,6 +75,7 @@ docker/docs/
 5. **私密配置不入库**：`.env`、`gateway/defaults.env` 等含 token 的文件由 `.gitignore` 排除，只保留示例。
 
 > 早期归档的客户需求与测试材料已于 2026-11-27 移出本目录；需要追溯时从 git 历史（提交 `14bafb9`、`c735769`）取回。
+
 
 
 
