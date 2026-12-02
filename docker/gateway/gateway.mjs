@@ -814,7 +814,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px;font-size:12
 
 <section class="card">
   <div class="card-head"><h2>项目</h2><span id="count" class="muted"></span></div>
-  <table class="grid"><thead><tr><th>项目</th><th>端口</th><th>状态</th><th>健康</th><th class="right">操作</th></tr></thead><tbody id="rows"></tbody></table>
+  <table class="grid"><thead><tr><th>项目ID</th><th>端口</th><th>状态</th><th>健康</th><th class="right">操作</th></tr></thead><tbody id="rows"></tbody></table>
 </section>
 
 <section class="card">
