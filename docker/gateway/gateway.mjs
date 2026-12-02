@@ -814,7 +814,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px;font-size:12
 
 <section class="card">
   <div class="card-head"><h2>项目</h2><span id="count" class="muted"></span></div>
-  <table class="grid"><thead><tr><th>项目ID</th><th>端口</th><th>状态</th><th>健康</th><th class="right">操作</th></tr></thead><tbody id="rows"></tbody></table>
+  <table class="grid"><thead><tr><th>项目ID</th><th>状态</th><th>健康</th><th class="right">操作</th></tr></thead><tbody id="rows"></tbody></table>
 </section>
 
 <section class="card">
@@ -834,7 +834,7 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px;font-size:12
 
     <fieldset><legend>审批人（管理岗）</legend>
       <div class="grid2">
-        <div><label>从群成员选择</label><select id="approverPick"><option value="">（手工填 open_id）</option></select></div>
+        <div><label>从群成员选择</label><select id="approverPick" disabled><option value="" disabled selected>先填写飞书群ID后可选</option></select></div>
         <div><label>open_id</label><input name="approverOpenId" placeholder="ou_xxxxxxxx"><input type="hidden" name="approverPerson"></div>
         <div><label>GitHub 账号</label><input name="approverGithub" placeholder="Lafinger"></div>
       </div>
@@ -857,20 +857,31 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px;font-size:12
 var members = []
 var roleBox = document.getElementById('roles')
 function optionHtml(m) { return '<option value="' + m.openId + '">' + m.name + '</option>' }
+// 成员下拉在读到群成员之前一律禁用；提示用户先填飞书群 ID，而不是给一个"手工填"的空选项。
+var MEMBER_HINT = '先填写飞书群ID后可选'
+function memberOptions(ready) {
+  return ready
+    ? '<option value="" disabled selected>请选择成员</option>' + members.map(optionHtml).join('')
+    : '<option value="" disabled selected>' + MEMBER_HINT + '</option>'
+}
 function fillMemberSelects() {
-  document.getElementById('approverPick').innerHTML = '<option value="">（手工填 open_id）</option>' + members.map(optionHtml).join('')
+  var ready = members.length > 0
+  var pick = document.getElementById('approverPick')
+  pick.innerHTML = memberOptions(ready)
+  pick.disabled = !ready
   // 只重填「成员」下拉；目录下拉（select[name=roleDir]）保留自己的 6 个选项。
   var selects = roleBox.querySelectorAll('select.roleMember')
   for (var i = 0; i < selects.length; i++) {
     var current = selects[i].value
-    selects[i].innerHTML = '<option value="">（手工填）</option>' + members.map(optionHtml).join('')
-    selects[i].value = current
+    selects[i].innerHTML = memberOptions(ready)
+    selects[i].disabled = !ready
+    selects[i].value = ready && current ? current : ''
   }
 }
 function addRole(values) {
   var row = document.createElement('tr')
   row.className = 'role'
-  row.innerHTML = '<td><select class="roleMember"><option value="">（手工填）</option>' + members.map(optionHtml).join('') + '</select></td>' +
+  row.innerHTML = '<td><select class="roleMember" disabled><option value="" disabled selected>' + MEMBER_HINT + '</option></select></td>' +
     '<td><input name="roleKey" placeholder="design"></td>' +
     '<td><input name="roleName" placeholder="设计岗"></td>' +
     '<td><input name="roleOrder" placeholder="1" style="width:56px"></td>' +
@@ -894,6 +905,8 @@ function addRole(values) {
   }
   row.querySelector('button').onclick = function () { row.remove() }
   if (values) for (var key in values) { var input = row.querySelector('[name=' + key + ']'); if (input) input.value = values[key] }
+  // 新加的行也要跟随当前状态：没读到群成员就保持禁用。
+  fillMemberSelects()
 }
 document.getElementById('addRole').onclick = function () { addRole({}) }
 document.getElementById('approverPick').onchange = function () {
@@ -926,7 +939,7 @@ async function refresh() {
     var running = p.status && p.status.running
     var health = (p.status && p.status.health) || '—'
     var healthKind = health === 'healthy' ? 'ok' : health === 'starting' ? 'warn' : 'bad'
-    return '<tr><td><strong>' + p.id + '</strong></td><td>' + p.port + '</td><td>' + badge(running, running ? '运行中' : '未运行', running ? 'ok' : 'bad') + '</td><td>' + badge(true, health, healthKind) + '</td><td class="right"><button class="danger" data-id="' + p.id + '">删除</button></td></tr>'
+    return '<tr><td><strong>' + p.id + '</strong></td><td>' + badge(running, running ? '运行中' : '未运行', running ? 'ok' : 'bad') + '</td><td>' + badge(true, health, healthKind) + '</td><td class="right"><button class="danger" data-id="' + p.id + '">删除</button></td></tr>'
   }).join('')
   var buttons = rows.querySelectorAll('button')
   for (var i = 0; i < buttons.length; i++) {
