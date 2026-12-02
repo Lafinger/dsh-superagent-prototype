@@ -1,7 +1,7 @@
 name: laborhours
 
 # 与 docker/gateway 相同的思路：镜像只提供运行时，应用代码从宿主挂载并在启动时构建。
-# 仓库更新流程：git pull → docker compose up -d --force-recreate（**不会重建镜像**）。
+# 仓库更新流程：pwsh -File docker/laborhours/update.ps1（不会重建镜像）。
 
 services:
   workbench:
@@ -13,7 +13,10 @@ services:
       GSXT_WORKBENCH_HOST: "0.0.0.0"
       GSXT_WORKBENCH_PORT: "9014"
       GSXT_WORKBENCH_CONTAINER: "1"
-      GSXT_GATEWAY_ORIGIN: ${GSXT_GATEWAY_ORIGIN:-http://192.168.2.170:3090}
+      # 容器内按别名访问网关：宿主发布端口从容器里连不上（hairpin NAT），别名走 docker 网络。
+      GSXT_GATEWAY_ORIGIN: ${GSXT_GATEWAY_ORIGIN:-http://gateway:3090}
+      # 浏览器打开「新建项目」面板时用的地址，必须是浏览器可达的宿主地址。
+      GSXT_GATEWAY_PANEL_ORIGIN: ${GSXT_GATEWAY_PANEL_ORIGIN:-http://192.168.2.170:3090}
       PNPM_VERSION: ${PNPM_VERSION:-10.21.0}
       NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
     volumes:
@@ -27,6 +30,9 @@ services:
     entrypoint: ["sh", "/usr/local/bin/laborhours-entrypoint.sh"]
     ports:
       - "${LABORHOURS_BIND:-0.0.0.0}:9014:9014"
+    networks:
+      - default
+      - dsh-shared
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:9014/"]
       interval: 30s
@@ -38,6 +44,11 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  # 与网关同网络，才能用别名 gateway:3090 访问
+  dsh-shared:
+    external: true
 
 volumes:
   laborhours-modules:

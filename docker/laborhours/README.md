@@ -95,3 +95,23 @@ docker compose up -d --force-recreate
 
 > 旧容器 `laborhours-workbench` 与旧镜像 `laborhours/workbench:local` 已删除。
 
+
+## 与网关的连通方式（重要）
+
+工作台的数据全部来自网关（`dsh-timesheet-gateway`），因此：
+
+| 变量 | 值 | 为什么 |
+|---|---|---|
+| `GSXT_GATEWAY_ORIGIN` | `http://gateway:3090` | 容器**按 docker 网络别名**访问网关。走宿主地址（`192.168.2.170:3090`）时，容器 → 宿主发布端口属于 hairpin，实测连不上 |
+| `GSXT_GATEWAY_PANEL_ORIGIN` | `http://192.168.2.170:3090` | 「新建项目」按钮会在**浏览器**里打开网关面板，必须用浏览器可达的宿主地址 |
+
+为此本服务的 compose 加入了网关所在的 `dsh-shared` 外部网络：
+
+```yaml
+networks:
+  - default
+  - dsh-shared
+```
+
+> 若页面出现「无法读取项目网关」：先 `pwsh -File docker/check-ports.ps1` 确认 3090 端口映射是否正常
+> （症状是连接能建立、响应回不来，重建网关容器即可），再确认本服务是否在 `dsh-shared` 网络上。
