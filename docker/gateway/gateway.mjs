@@ -639,7 +639,8 @@ async function createProject(input) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw Object.assign(new Error('项目名只能用小写字母、数字和连字符'), { status: 400 })
   if (findProject(id)) throw Object.assign(new Error(`项目已存在：${id}`), { status: 409 })
   const owner = String(input.owner ?? 'lafinger-agent').trim()
-  const repoName = String(input.repoName ?? `dsh-${id}`).trim()
+  // 仓库名与项目ID一致（页面上不再单独填写）；owner 可留空，默认 lafinger-agent。
+  const repoName = String(input.repoName ?? id).trim()
   const repository = String(input.repository ?? `${owner}/${repoName}`).trim()
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw Object.assign(new Error('repository 需要 owner/repo 形式'), { status: 400 })
   const collaborators = normalizeUsers(input.collaborators).map(user => user.id)
@@ -820,10 +821,9 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px;font-size:12
   <div class="card-head"><h2>新建项目</h2><span class="muted">创建约 1–2 分钟</span></div>
   <form id="create">
     <div class="grid2">
-      <div><label>项目名（小写字母/数字/连字符）</label><input name="name" required placeholder="kb2"></div>
-      <div><label>显示名</label><input name="displayName" placeholder="知识库项目"></div>
-      <div><label>仓库 owner</label><input name="owner" placeholder="lafinger-agent"></div>
-      <div><label>仓库名（留空 = dsh-&lt;项目名&gt;）</label><input name="repoName" placeholder="dsh-kb2"></div>
+      <div><label>项目ID（小写字母/数字/连字符）</label><input name="name" required placeholder="项目唯一ID，如：web-test"></div>
+      <div><label>项目名</label><input name="displayName" placeholder="建议填飞书群名"></div>
+      <div class="span2"><label>仓库 owner</label><input name="owner" placeholder="lafinger-agent"></div>
       <div class="span2"><label>GitHub 账号（协作者 + 准入，逗号分隔，必填）</label><input name="collaborators" required placeholder="Lafinger,zhengze736"></div>
       <div><label>飞书 App ID</label><input name="appId" required></div>
       <div><label>飞书 App Secret</label><input name="appSecret" required type="password"></div>

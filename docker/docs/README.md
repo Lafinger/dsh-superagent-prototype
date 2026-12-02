@@ -24,7 +24,7 @@ docker/docs/
 ├── 部署/                环境与账号配置
 │   ├── 机器人GitHub账号配置.md
 │   └── GitHubApp配置.md
-└── adr/                 架构决策记录（0001–0019）
+└── adr/                 架构决策记录（0001–0020）
 ```
 
 ## 文档状态
@@ -62,6 +62,7 @@ docker/docs/
 | 工时工作台为什么不再重建镜像 | [ADR 0017](adr/0017-laborhours-mounted-source-build.md) |
 | Worker 回合卡住为什么不靠人工重启 | [ADR 0018](adr/0018-worker-watchdog.md) |
 | GitHub 读取为什么重试、以及为什么仍然会失败 | [ADR 0019](adr/0019-bounded-github-read-retries.md) |
+| 创建项目为什么只有「项目ID」和「项目名」 | [ADR 0020](adr/0020-create-project-naming.md) |
 | 同一 PR 推了返工提交，飞书怎么通知 | [PR推送返工通知.md](设计/PR推送返工通知.md) |
 
 ## 维护约定
@@ -73,6 +74,7 @@ docker/docs/
 5. **私密配置不入库**：`.env`、`gateway/defaults.env` 等含 token 的文件由 `.gitignore` 排除，只保留示例。
 
 > 早期归档的客户需求与测试材料已于 2026-11-27 移出本目录；需要追溯时从 git 历史（提交 `14bafb9`、`c735769`）取回。
+
 
 
 
