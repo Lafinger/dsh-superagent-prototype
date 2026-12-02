@@ -9,10 +9,22 @@ export const TIMESHEET_MARK = '<!-- dsh-timesheet -->'
 type Json = Record<string, unknown>
 
 function run(cli: string, args: string[]): string {
-  return execFileSync(cli, args, { encoding: 'utf8', maxBuffer: 32 << 20 })
+  // A hung TLS handshake must not block the whole refresh: every attempt is bounded.
+  return execFileSync(cli, args, { encoding: 'utf8', maxBuffer: 32 << 20, timeout: 8_000 })
 }
+/** 阻塞式退避：execFileSync 本身是同步的，重试之间只能同步等待。 */
+function pause(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+/** 有界重试的 GitHub 读取：链路偶发超时（实测约 50% 失败），重试不隐藏状态——最终仍失败就抛错。 */
+const READ_BACKOFF_MS = [0, 400, 1200]
 function ghJson(cli: string, path: string, extra: string[] = []): unknown {
-  return JSON.parse(run(cli, ['api', ...extra, path]))
+  let last: unknown
+  for (const delay of READ_BACKOFF_MS) {
+    if (delay) pause(delay)
+    try { return JSON.parse(run(cli, ['api', ...extra, path])) } catch (error) { last = error }
+  }
+  throw last
 }
 /**
  * Every page of a list: `--paginate --slurp` hands back one JSON array of pages, flattened here.
@@ -289,4 +301,5 @@ export function postTimesheet(source: Pick<TimesheetSource, 'cli' | 'repository'
 export function timesheetMarkdown(plan: PlanTimesheet, project = ''): string {
   return renderMarkdown({ number: plan.number, title: plan.title, body: plan.content, createdAt: '', closedAt: null }, plan.roles, project)
 }
+
 
