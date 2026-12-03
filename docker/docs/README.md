@@ -19,12 +19,12 @@ docker/docs/
 │   ├── PR推送返工通知.md            已实现（提示词驱动，允许合并）
 │   ├── 工时接口性能优化.md          已实现（快照物化）
 │   ├── 返工需求持久化与通知.md      待实现
-│   ├── 飞书文件附件处理.md          未实现（设计方案）
+│   ├── 飞书文件附件处理.md          已实现（附件落盘，见 ADR 0022）
 │   └── 附件方案调研.md              调研（未实施）
 ├── 部署/                环境与账号配置
 │   ├── 机器人GitHub账号配置.md
 │   └── GitHubApp配置.md
-└── adr/                 架构决策记录（0001–0021）
+└── adr/                 架构决策记录（0001–0022）
 ```
 
 ## 文档状态
@@ -65,6 +65,7 @@ docker/docs/
 | GitHub 读取为什么重试、以及为什么仍然会失败 | [ADR 0019](adr/0019-bounded-github-read-retries.md) |
 | 创建项目为什么只有「项目ID」和「项目名」 | [ADR 0020](adr/0020-create-project-naming.md) |
 | 仓库归属组织后怎么建项目、怎么控可见性 | [ADR 0021](adr/0021-organization-owned-repositories.md) |
+| 群成员发附件，机器人怎么读 | [ADR 0022](adr/0022-feishu-attachment-intake.md) |
 | 同一 PR 推了返工提交，飞书怎么通知 | [PR推送返工通知.md](设计/PR推送返工通知.md) |
 
 ## 维护约定
@@ -76,6 +77,8 @@ docker/docs/
 5. **私密配置不入库**：`.env`、`gateway/defaults.env` 等含 token 的文件由 `.gitignore` 排除，只保留示例。
 
 > 早期归档的客户需求与测试材料已于 2026-11-27 移出本目录；需要追溯时从 git 历史（提交 `14bafb9`、`c735769`）取回。
+
+
 
 
 
