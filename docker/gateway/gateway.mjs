@@ -638,7 +638,8 @@ async function createProject(input) {
   const id = String(input.name ?? '').trim().toLowerCase()
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw Object.assign(new Error('项目名只能用小写字母、数字和连字符'), { status: 400 })
   if (findProject(id)) throw Object.assign(new Error(`项目已存在：${id}`), { status: 409 })
-  const owner = String(input.owner ?? 'lafinger-agent').trim()
+  // 组织统一：仓库一律建在 GATEWAY_OWNER 指定的组织下（默认 AIRTMETA）。
+  const owner = String(input.owner ?? process.env.GATEWAY_OWNER ?? 'AIRTMETA').trim()
   // 仓库名与项目ID一致（页面上不再单独填写）；owner 可留空，默认 lafinger-agent。
   const repoName = String(input.repoName ?? id).trim()
   const repository = String(input.repository ?? `${owner}/${repoName}`).trim()
@@ -849,7 +850,6 @@ pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:12px;font-size:12
     <div class="grid2">
       <div><label>项目ID（小写字母/数字/连字符）</label><input name="name" required placeholder="项目唯一ID，如：web-test"></div>
       <div><label>项目名</label><input name="displayName" placeholder="建议填飞书群名"></div>
-      <div class="span2"><label>仓库 owner</label><input name="owner" placeholder="lafinger-agent"></div>
       <div class="span2"><label>GitHub 账号（协作者 + 准入，逗号分隔，必填）</label><input name="collaborators" required placeholder="Lafinger,zhengze736"></div>
       <div><label>飞书 App ID</label><input name="appId" required></div>
       <div><label>飞书 App Secret</label><input name="appSecret" required type="password"></div>
@@ -1124,6 +1124,7 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.error(`[timesheet-gateway] listening 0.0.0.0:${PORT}, projects=${projects().map(p => p.id).join(',') || '(none)'}`)
 })
+
 
 
 

@@ -44,3 +44,12 @@
   否则建仓或推送会 403；
 - 组织 Free 计划的限制（无分支保护、Actions 额度）对私有仓库依旧生效。
 
+
+## 执行记录（2026-12-03）
+
+- 创建面板**移除「仓库 owner」字段**：仓库一律建在 `GATEWAY_OWNER` 指定的组织下（默认 `AIRTMETA`），API 仍接受 `owner` 覆盖；
+- **三个既有仓库已迁移**：`lafinger-agent/{web-test,metahuman,web-test2}` → `AIRTMETA/{…}`（GitHub 保留旧地址 301）；
+- 三个实例的 `GITHUB_REPOSITORY` 与 `PROJECT_ID` 已改为 `AIRTMETA/<repo>`，**必须 `--force-recreate`** 才生效（`restart` 不会重新读取 `.env`）；
+- 迁移后验证：三实例 `setup: none`、`/timesheet` 的 `project.id` 均为 `AIRTMETA/<repo>`、计划数不变（4/3/1）；
+- 仓库 `created_at` 迁移前后一致（11-16 / 11-24 / 12-02），印证"转移不改变创建时间"；
+- 「GitHub 账号（协作者）」字段保留：它决定**写权限**（推 PR）与 `team.yml` 的岗位账号，组织/团队只解决读权限。
