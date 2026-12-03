@@ -750,15 +750,41 @@ async function deleteProject(id) {
   return { id, removed: true, volumesKept: true }
 }
 
+/** 项目对应的 GitHub 仓库：读实例目录的 .env（PROJECT_ID=owner/repo）。 */
+function repositoryOf(id) {
+  try {
+    const env = readFileSync(`${REPO_DIR}/dsh-superagent-${id}/.env`, 'utf8')
+    return /^PROJECT_ID=(.+)$/m.exec(env)?.[1]?.trim() || undefined
+  } catch { return undefined }
+}
+/** 仓库创建时间（项目的"诞生时间"），缓存 10 分钟；取不到就留空，不影响状态接口。 */
+const createdAtCache = new Map()
+async function repoCreatedAt(id) {
+  const repository = repositoryOf(id)
+  if (!repository) return undefined
+  const cached = createdAtCache.get(repository)
+  if (cached && Date.now() - cached.at < 10 * 60_000) return cached.value
+  try {
+    const response = await fetch(`https://api.github.com/repos/${repository}`, {
+      headers: { authorization: `Bearer ${readDefaults().GH_TOKEN}`, accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) throw new Error(String(response.status))
+    const body = await response.json()
+    createdAtCache.set(repository, { at: Date.now(), value: body.created_at })
+    return body.created_at
+  } catch { return undefined }
+}
+
 async function statusOf(id) {
   const project = findProject(id)
   if (!project) throw Object.assign(new Error(`未知项目：${id}`), { status: 404 })
   try {
     const info = await docker(`/containers/${containerName(id)}/json`)
     return { id, port: project.port, running: !!info.State?.Running, health: info.State?.Health?.Status ?? null,
-      startedAt: info.State?.StartedAt ?? null, image: info.Config?.Image ?? null }
+      startedAt: info.State?.StartedAt ?? null, image: info.Config?.Image ?? null, created_at: (await repoCreatedAt(id)) ?? null }
   } catch (error) {
-    return { id, port: project.port, running: false, health: null, error: String(error?.message ?? error) }
+    return { id, port: project.port, running: false, health: null, created_at: (await repoCreatedAt(id)) ?? null, error: String(error?.message ?? error) }
   }
 }
 
@@ -1004,7 +1030,7 @@ const server = createServer(async (req, res) => {
     }
     if (url.pathname === '/healthz') return json(res, 200, { ok: true, projects: projects().length })
     if (url.pathname === '/projects' && req.method === 'GET') {
-      const list = await Promise.all(projects().map(async project => ({ ...project, status: await statusOf(project.id) })))
+      const list = await Promise.all(projects().map(async project => ({ ...project, created_at: (await repoCreatedAt(project.id)) ?? null, status: await statusOf(project.id) })))
       return json(res, 200, list)
     }
     if (url.pathname === '/projects' && req.method === 'POST') {
@@ -1098,6 +1124,8 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, '0.0.0.0', () => {
   console.error(`[timesheet-gateway] listening 0.0.0.0:${PORT}, projects=${projects().map(p => p.id).join(',') || '(none)'}`)
 })
+
+
 
 
 
