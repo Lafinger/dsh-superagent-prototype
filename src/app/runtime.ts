@@ -253,7 +253,7 @@ export class Runtime extends Service implements SourceHost {
       this.logProject({ type: 'pr_pushed', plan, ...(pushed.number ? { pr: pushed.number } : {}), ...(pushed.sha ? { sha: pushed.sha } : {}), ...(pushed.prAuthor ? { actor: pushed.prAuthor } : {}) })
     }
     // 附件入队落盘（effect 带重试）；坐标交给协调者自己读。
-    if (pushed.kind === 'file' || pushed.kind === 'image') {
+    if (pushed.kind === 'file' || pushed.kind === 'image' || typeof (pushed as { parentId?: string }).parentId === 'string') {
       try { this.effects.enqueue('attachment', trigger.id, { ticketId: ticket.id, triggerId: trigger.id }) }
       catch (error) { console.error('[attachment] ' + String(error)) }
     }
@@ -428,6 +428,7 @@ function publishTimesheet(store: Store, deployment: Deployment, ticket: Ticket):
     }
   })
 }
+
 
 
 
