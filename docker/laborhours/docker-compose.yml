@@ -20,8 +20,8 @@ services:
       PNPM_VERSION: ${PNPM_VERSION:-10.21.0}
       NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
     volumes:
-      # 源码目录（默认 ../../../../LaborHours），可用 LABORHOURS_SRC 覆盖
-      - ${LABORHOURS_SRC:-../../../../LaborHours}:/app
+      # 源码目录：默认本目录下的 .src（由 update.ps1 克隆/拉取，已 gitignore）；可用 LABORHOURS_SRC 覆盖
+      - ${LABORHOURS_SRC:-./.src}:/app
       # 依赖装进命名卷，仓库目录保持干净
       - laborhours-modules:/app/node_modules
       # pnpm 的全局 store 也放命名卷：放到 Windows 挂载目录会 EIO
@@ -53,3 +53,4 @@ networks:
 volumes:
   laborhours-modules:
   laborhours-store:
+

@@ -3,3 +3,6 @@ lib/
 .artifacts/
 .env
 coverage/
+
+# 工时工作台源码缓存（由 update.ps1 克隆/拉取）
+docker/laborhours/.src/

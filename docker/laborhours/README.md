@@ -69,7 +69,7 @@ docker compose up -d --force-recreate
 
 | 宿主 | 容器 | 说明 |
 |---|---|---|
-| `../../../../LaborHours`（默认）| `/app` | 源码，`LABORHOURS_SRC` 可覆盖 |
+| **`./.src`**（默认，已 gitignore）| `/app` | 源码。由 `update.ps1` 克隆/拉取；`LABORHOURS_SRC` 可覆盖。原 `桌面\项目管理工作台\LaborHours` 已迁移至此 |
 | 命名卷 `laborhours-modules` | `/app/node_modules` | 依赖，仓库目录保持干净 |
 | 命名卷 `laborhours-store` | `/pnpm-store` | pnpm 全局 store（放 Windows 挂载会 EIO）|
 
@@ -79,7 +79,7 @@ docker compose up -d --force-recreate
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `LABORHOURS_SRC` | `../../../../LaborHours` | 源码目录 |
+| `LABORHOURS_SRC` | `./.src` | 源码目录（首次由 `update.ps1` 克隆）| `Repo` 参数可换镜像地址 |
 | `LABORHOURS_BIND` | `0.0.0.0` | 宿主监听地址；只给本机用可设 `127.0.0.1` |
 | `PNPM_VERSION` | `10.21.0` | 容器内安装的 pnpm 版本 |
 | `NPM_REGISTRY` | `https://registry.npmmirror.com` | 依赖源 |
@@ -115,3 +115,4 @@ networks:
 
 > 若页面出现「无法读取项目网关」：先 `pwsh -File docker/check-ports.ps1` 确认 3090 端口映射是否正常
 > （症状是连接能建立、响应回不来，重建网关容器即可），再确认本服务是否在 `dsh-shared` 网络上。
+

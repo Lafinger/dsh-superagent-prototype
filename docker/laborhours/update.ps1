@@ -18,19 +18,25 @@
 [CmdletBinding()]
 param(
   [string]$Source,
+  [string]$Repo = 'https://github.com/Lafinger/LaborHours.git',
   [string]$Container = 'laborhours-workbench',
   [string]$Url = 'http://127.0.0.1:9014/',
   [int]$HealthTimeoutSec = 420
 )
 
 $ErrorActionPreference = 'Stop'
-if (-not $Source) { $Source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\..\LaborHours')) }
+if (-not $Source) { $Source = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '.src')) }
 $compose = Join-Path $PSScriptRoot 'docker-compose.yml'
 
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Fail($text) { Write-Host $text -ForegroundColor Red; exit 1 }
 
-if (-not (Test-Path (Join-Path $Source '.git'))) { Fail "不是 git 仓库：$Source" }
+if (-not (Test-Path (Join-Path $Source '.git'))) {
+  Step "克隆源码到 $Source "
+  New-Item -ItemType Directory -Path (Split-Path $Source) -Force | Out-Null
+  git clone --quiet $Repo $Source
+  if ($LASTEXITCODE -ne 0) { Fail "git clone 失败：$Repo" }
+}
 
 Step "拉取 $Source"
 $before = (git -C $Source rev-parse --short HEAD).Trim()
@@ -74,3 +80,4 @@ Write-Host ''
 Write-Host ('{0,-12}{1}' -f '提交', "$before → $after") -ForegroundColor Green
 Write-Host ('{0,-12}{1}' -f '容器', "$Container（healthy，${elapsed}s）") -ForegroundColor Green
 Write-Host ('{0,-12}{1}' -f '页面', "$Url → HTTP $($response.StatusCode) · $title") -ForegroundColor Green
+
