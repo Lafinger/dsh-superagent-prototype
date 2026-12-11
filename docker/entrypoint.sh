@@ -177,11 +177,33 @@ log "通过 scripts/dsh-superagent 启动 tmux session ${SESSION}"
 "${REPO_DIR}/scripts/dsh-superagent" --profile "${PROFILE}" --url "http://127.0.0.1:${PORT}" start \
   || log "start 非零退出，请查日志；setup 可能仍待完成"
 
-# --- 5. 前台保活，容器生命周期跟随 tmux session -------------------------------
+# --- 5. 前台保活：tmux 存活 + 面板看门狗 --------------------------------------
+# tmux 里只是一个进程；它静默退出时 session 仍在，容器会一直"Up 但不健康"。
+# 这里每 30 秒探测一次面板，连续 2 次不通就结束 session 并重新拉起 dsh。
 log "保活中，面板端口 ${PORT}"
+STARTED_AT=$(date +%s)
+FAILS=0
 while tmux has-session -t "=${SESSION}" 2>/dev/null; do
-  sleep 5
+  sleep 30
+  # 启动后先给 120 秒宽限，避免把"还在初始化"误判为卡死。
+  if [ $(( $(date +%s) - STARTED_AT )) -lt 240 ]; then continue; fi
+  if curl -fsS -m 5 -H 'x-orchestrator-request: 1' "http://127.0.0.1:${PORT}/orchestrator/api/state" >/dev/null 2>&1; then
+    FAILS=0
+    continue
+  fi
+  FAILS=$((FAILS + 1))
+  log "面板无响应（连续 ${FAILS} 次）"
+  if [ "${FAILS}" -ge 3 ]; then
+    log "看门狗：结束 ${SESSION} 并重新拉起"
+    tmux kill-session -t "=${SESSION}" 2>/dev/null || true
+    FAILS=0
+    "${REPO_DIR}/scripts/dsh-superagent" --profile "${PROFILE}" --url "http://127.0.0.1:${PORT}" start \
+      || log "看门狗重启失败，等待下一轮"
+    STARTED_AT=$(date +%s)
+  fi
 done
 log "tmux session ${SESSION} 已结束，容器退出以便按 restart 策略重启"
 exit 1
+
+
 
